@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "facematch"
+version = "0.4.0"
+name = "FaceMatch"
+tagline = "Fit a head mesh to photos and bake the face texture"
+maintainer = "Charbel Saad"
+type = "add-on"
+license = ["SPDX:GPL-3.0-or-later"]
+blender_version_min = "4.2.0"
+tags = ["Modeling", "Material"]
+
+[permissions]
+files = "Read reference photos and save the baked texture"

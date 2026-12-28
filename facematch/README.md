@@ -1,0 +1,48 @@
+# FaceMatch
+
+Blender add-on (4.2+): fit a character's head to reference photos and create a face texture.
+
+## Install
+
+Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.4.0.zip`.
+The panel is in the 3D view sidebar (press N) under **FaceMatch**.
+
+## Use
+
+1. **Male** or **Female** adds a body with 62 predefined anchors.
+2. **Load Photos**: up to five (front, both 45° views, both sides). File names do not matter.
+   Tick **Photos are mirrored** for selfies in which text reads backwards.
+3. **Auto Align** finds the face in every photo, sorts the photos by direction, sizes and places them
+   on the head, and sets the anchors it recognises. It also traces the outline of the nose in the two side
+   photos, so a bump on the nose bone is picked up.
+4. Click a view to fine-tune it:
+   - red dot: placed; drag it to correct it
+   - light blue dot: predefined but not placed yet (ears, skull, forehead); drag it onto the photo to use it
+   - click anywhere else on the head to add an extra pin
+   - right-click releases a dot, Ctrl/Cmd+Z undoes, Tab hides the wireframe, Esc returns to 3D
+   - scroll to zoom, Shift + middle mouse to pan
+5. **Create Texture**. The eyes get their own texture: the iris colour is read from the front photo, and
+   **Eye colour** changes it at any time (the arrow beside it goes back to the photo).
+6. **Export Texture** saves the face as a PNG, and the eyes beside it as `name_eye.png`, for editing in another
+   program. Save over the same files, then press **Load Edited Texture**. Pressing Create Texture, or changing
+   the eye colour, repaints the texture in Blender; the exported files are left alone, so they can be loaded again.
+
+Dots on the nose and ears shape only a small area around them. Everywhere else a dot moves the face more broadly.
+The ridge of the nose has seven dots from root to tip, best adjusted in the side views; each ear rim has six.
+
+Auto Align can be pressed again at any time: dots you moved by hand stay where you put them.
+The eyeballs are never stretched or turned: they stay round, look straight ahead and move with the eyelids.
+The new shape is stored in a `FaceMatch` shape key, so the original mesh is kept.
+
+## Limits
+
+- Auto Align uses the face detector built into macOS and works on the two built-in bodies. It runs offline.
+  On other systems the dots are placed by hand.
+- Ears, skull and forehead are not detected. Tracing the nose needs a plain backdrop.
+- Areas no photo shows (top and back of the head) get plain skin colour. Hair is painted on, not modelled.
+- The photo backdrop should be plain and light.
+
+## Rebuilding the bundled files
+
+- `python3 tools/build_data.py` rebuilds `data/` from `characters/*.obj` (needs numpy).
+- `tools/facedetect.swift` is the source of `bin/facedetect`.

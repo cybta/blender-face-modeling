@@ -1,0 +1,250 @@
+{
+ "bridge": {
+  "label": "Nose root",
+  "vertex": 23223
+ },
+ "noseBoneTop": {
+  "label": "Nose bone, upper",
+  "vertex": 26043
+ },
+ "noseBone": {
+  "label": "Nose bone, the bump",
+  "vertex": 21222
+ },
+ "noseMid": {
+  "label": "Nose ridge",
+  "vertex": 23320
+ },
+ "noseSupra": {
+  "label": "Nose ridge, above the tip",
+  "vertex": 23325
+ },
+ "noseUnderTip": {
+  "label": "Under the nose tip",
+  "vertex": 23374
+ },
+ "noseTip": {
+  "label": "Nose tip",
+  "vertex": 23368
+ },
+ "noseBase": {
+  "label": "Nose base",
+  "vertex": 23435
+ },
+ "lipTop": {
+  "label": "Upper lip",
+  "vertex": 24018
+ },
+ "lipBottom": {
+  "label": "Lower lip",
+  "vertex": 23985
+ },
+ "chinDip": {
+  "label": "Chin crease",
+  "vertex": 23515
+ },
+ "chin": {
+  "label": "Chin",
+  "vertex": 23230
+ },
+ "forehead": {
+  "label": "Forehead",
+  "vertex": 23316
+ },
+ "crown": {
+  "label": "Top of the head",
+  "vertex": 26014
+ },
+ "skullBack": {
+  "label": "Back of the head",
+  "vertex": 22536
+ },
+ "nape": {
+  "label": "Nape",
+  "vertex": 29728
+ },
+ "eyeOutL": {
+  "label": "Left eye, outer corner",
+  "vertex": 20647
+ },
+ "eyeInL": {
+  "label": "Left eye, inner corner",
+  "vertex": 20609
+ },
+ "eyeTopL": {
+  "label": "Left upper eyelid",
+  "vertex": 20493
+ },
+ "eyeBottomL": {
+  "label": "Left lower eyelid",
+  "vertex": 19947
+ },
+ "browInL": {
+  "label": "Left brow, inner end",
+  "vertex": 20327
+ },
+ "browMidL": {
+  "label": "Left brow, middle",
+  "vertex": 20872
+ },
+ "browOutL": {
+  "label": "Left brow, outer end",
+  "vertex": 20858
+ },
+ "alaL": {
+  "label": "Left nostril",
+  "vertex": 22681
+ },
+ "noseSideBoneL": {
+  "label": "Left side of the nose bone",
+  "vertex": 24176
+ },
+ "noseSideL": {
+  "label": "Left side of the nose",
+  "vertex": 23346
+ },
+ "tipSideL": {
+  "label": "Left side of the tip",
+  "vertex": 21055
+ },
+ "alaTopL": {
+  "label": "Left nostril, top",
+  "vertex": 21336
+ },
+ "nostrilBaseL": {
+  "label": "Left nostril, underneath",
+  "vertex": 22718
+ },
+ "mouthL": {
+  "label": "Left mouth corner",
+  "vertex": 24593
+ },
+ "jawL": {
+  "label": "Left jaw",
+  "vertex": 21638
+ },
+ "jawLowL": {
+  "label": "Left lower jaw",
+  "vertex": 23362
+ },
+ "earFrontL": {
+  "label": "Left ear, front",
+  "vertex": 24528
+ },
+ "earTopFrontL": {
+  "label": "Left ear rim, top front",
+  "vertex": 22371
+ },
+ "earTopL": {
+  "label": "Left ear rim, top",
+  "vertex": 21793
+ },
+ "earBackL": {
+  "label": "Left ear rim, back",
+  "vertex": 21807
+ },
+ "earLowBackL": {
+  "label": "Left ear rim, lower back",
+  "vertex": 21810
+ },
+ "earBottomL": {
+  "label": "Left ear rim, above the lobe",
+  "vertex": 21825
+ },
+ "earLobeL": {
+  "label": "Left earlobe",
+  "vertex": 21837
+ },
+ "eyeOutR": {
+  "label": "Right eye, outer corner",
+  "vertex": 26580
+ },
+ "eyeInR": {
+  "label": "Right eye, inner corner",
+  "vertex": 30901
+ },
+ "eyeTopR": {
+  "label": "Right upper eyelid",
+  "vertex": 27144
+ },
+ "eyeBottomR": {
+  "label": "Right lower eyelid",
+  "vertex": 26603
+ },
+ "browInR": {
+  "label": "Right brow, inner end",
+  "vertex": 26978
+ },
+ "browMidR": {
+  "label": "Right brow, middle",
+  "vertex": 27523
+ },
+ "browOutR": {
+  "label": "Right brow, outer end",
+  "vertex": 27508
+ },
+ "alaR": {
+  "label": "Right nostril",
+  "vertex": 29317
+ },
+ "noseSideBoneR": {
+  "label": "Right side of the nose bone",
+  "vertex": 30741
+ },
+ "noseSideR": {
+  "label": "Right side of the nose",
+  "vertex": 29946
+ },
+ "tipSideR": {
+  "label": "Right side of the tip",
+  "vertex": 27704
+ },
+ "alaTopR": {
+  "label": "Right nostril, top",
+  "vertex": 27982
+ },
+ "nostrilBaseR": {
+  "label": "Right nostril, underneath",
+  "vertex": 29354
+ },
+ "mouthR": {
+  "label": "Right mouth corner",
+  "vertex": 30524
+ },
+ "jawR": {
+  "label": "Right jaw",
+  "vertex": 28283
+ },
+ "jawLowR": {
+  "label": "Right lower jaw",
+  "vertex": 29961
+ },
+ "earFrontR": {
+  "label": "Right ear, front",
+  "vertex": 31089
+ },
+ "earTopFrontR": {
+  "label": "Right ear rim, top front",
+  "vertex": 29011
+ },
+ "earTopR": {
+  "label": "Right ear rim, top",
+  "vertex": 28436
+ },
+ "earBackR": {
+  "label": "Right ear rim, back",
+  "vertex": 28450
+ },
+ "earLowBackR": {
+  "label": "Right ear rim, lower back",
+  "vertex": 28453
+ },
+ "earBottomR": {
+  "label": "Right ear rim, above the lobe",
+  "vertex": 28468
+ },
+ "earLobeR": {
+  "label": "Right earlobe",
+  "vertex": 28480
+ }
+}
