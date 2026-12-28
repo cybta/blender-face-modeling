@@ -4,28 +4,42 @@ Blender add-on (4.2+): fit a character's head to reference photos and create a f
 
 ## Install
 
-Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.4.0.zip`.
+Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.7.0.zip`.
 The panel is in the 3D view sidebar (press N) under **FaceMatch**.
 
 ## Use
 
-1. **Male** or **Female** adds a body with 62 predefined anchors.
-2. **Load Photos**: up to five (front, both 45° views, both sides). File names do not matter.
+1. **Male** or **Female** adds a body with 84 predefined anchors.
+2. **Load Photos**: up to five (front, both sides, both 45° views). File names do not matter.
    Tick **Photos are mirrored** for selfies in which text reads backwards.
 3. **Auto Align** finds the face in every photo, sorts the photos by direction, sizes and places them
-   on the head, and sets the anchors it recognises. It also traces the outline of the nose in the two side
-   photos, so a bump on the nose bone is picked up.
+   on the head, and sets the anchors it recognises. It also traces the outline of the face against the
+   backdrop: forehead, nose, lips, chin and the back of the head in the side photos, cheeks, jaw and ears
+   in the others. The skull is placed a little inside the outline of short hair.
 4. Click a view to fine-tune it:
    - red dot: placed; drag it to correct it
-   - light blue dot: predefined but not placed yet (ears, skull, forehead); drag it onto the photo to use it
+   - light blue dot: predefined but not placed yet; drag it onto the photo to use it
    - click anywhere else on the head to add an extra pin
    - right-click releases a dot, Ctrl/Cmd+Z undoes, Tab hides the wireframe, Esc returns to 3D
    - scroll to zoom, Shift + middle mouse to pan
-5. **Create Texture**. The eyes get their own texture: the iris colour is read from the front photo, and
+5. Choose **Shaved** (clean scalp, ready for a hair object) or **From photos** under Texture, then press
+   **Create Texture**. The eyes get their own texture: the iris colour is read from the front photo, and
    **Eye colour** changes it at any time (the arrow beside it goes back to the photo).
 6. **Export Texture** saves the face as a PNG, and the eyes beside it as `name_eye.png`, for editing in another
    program. Save over the same files, then press **Load Edited Texture**. Pressing Create Texture, or changing
    the eye colour, repaints the texture in Blender; the exported files are left alone, so they can be loaded again.
+
+Each photo has its own set of dots, only where the spot can be recognised from that angle. The front photo has
+the outline of the ears, the jaw and the middle of the eyelids; the side photos have the ear rim, the top and back
+of the head, the back of the neck, the throat (the corner under the chin), the front of the neck and the front edge
+of the eyelid. The front photo decides width and height,
+the side photos depth. Where two photos disagree by a few millimetres, the wireframe and the texture are
+adjusted in each photo separately, so work done in one does not spoil the others.
+
+Left and right eyes, ears and mouth corners are kept at nearly the same depth, and the skull symmetrical.
+
+The dots on the ridge of the nose count for its line, not for their height: nothing marks that on a face.
+If the .blend or the photos are moved, FaceMatch looks for the photos near the .blend.
 
 Dots on the nose and ears shape only a small area around them. Everywhere else a dot moves the face more broadly.
 The ridge of the nose has seven dots from root to tip, best adjusted in the side views; each ear rim has six.
@@ -38,7 +52,7 @@ The new shape is stored in a `FaceMatch` shape key, so the original mesh is kept
 
 - Auto Align uses the face detector built into macOS and works on the two built-in bodies. It runs offline.
   On other systems the dots are placed by hand.
-- Ears, skull and forehead are not detected. Tracing the nose needs a plain backdrop.
+- The ear rim in the side photos is not detected. The skull under long or thick hair is a guess: drag its dots. Tracing the outline needs a plain backdrop.
 - Areas no photo shows (top and back of the head) get plain skin colour. Hair is painted on, not modelled.
 - The photo backdrop should be plain and light.
 

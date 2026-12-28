@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "facematch"
-version = "0.4.0"
+version = "0.7.0"
 name = "FaceMatch"
 tagline = "Fit a head mesh to photos and bake the face texture"
 maintainer = "Charbel Saad"

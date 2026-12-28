@@ -10,6 +10,9 @@ from . import solver
 
 KEY = "FaceMatch"
 HAND = 2.5             # how much more a hand-placed dot counts than the solver's default
+FRONT = 1.6            # the front photo counts this much more: it decides width and height
+LEVEL = 0.4            # and dots placed in it count this much less up and down in the other photos
+WARP_RADIUS = 0.045    # m, reach of the correction that makes each photo match its own dots
 VIEWS = [
     # key, label, yaw in degrees, filename hints
     ("F", "Front", 0, ("front", "f")),
@@ -67,7 +70,10 @@ class Head:
         m = np.array(obj.matrix_world)
         self.base = self.local @ m[:3, :3].T + m[:3, 3]
         self.known = is_library_mesh(me)
-        self.detail = library()["detail"].astype(np.float64) if self.known else np.zeros(len(self.base))
+        # (n, 2): how much each vertex takes part in small changes, and in those of the whole skull
+        self.detail = np.zeros((len(self.base), 2))
+        if self.known:
+            self.detail = np.stack([library()["detail"], library()["skull"]], 1).astype(np.float64)
 
         lo, hi = self.base.min(0), self.base.max(0)
         height = hi[2] - lo[2]
@@ -146,9 +152,9 @@ class Head:
         return np.asarray(pin["bary"]) @ self.base[pin["tri"]]
 
     def control(self, pins):
-        """(n, 4): pin positions and detail factors, as the solver wants them."""
-        return np.array([[*self.point(p), np.asarray(p["bary"]) @ self.detail[p["tri"]]]
-                         for p in pins]).reshape(-1, 4)
+        """(n, 5): pin positions, detail and skull factors, as the solver wants them."""
+        return np.array([[*self.point(p), *(np.asarray(p["bary"]) @ self.detail[p["tri"]])]
+                         for p in pins]).reshape(-1, 5)
 
     def mask_at(self, pin):
         return float(np.asarray(pin["bary"]) @ self.mask[pin["tri"]])
@@ -160,7 +166,7 @@ class Head:
             base, mask, detail = base[subset], mask[subset], detail[subset]
         if not state or state.get("kernel") != solver.KERNEL:
             return base
-        ctrl, weights = np.asarray(state["ctrl"]).reshape(-1, 4), np.asarray(state["weights"]).reshape(-1, 3)
+        ctrl, weights = np.asarray(state["ctrl"]).reshape(-1, 5), np.asarray(state["weights"]).reshape(-1, 3)
         out = solver.deform(np.column_stack([base, detail]), mask, self.centre, np.asarray(state["scale"]),
                             ctrl, weights, basis)
         if self.eyes:
@@ -185,9 +191,33 @@ def save(scene, pins, state):
     scene.facematch.state_json = json.dumps(state)
 
 
+def shown_in(pin, key):
+    """Whether this dot belongs in photo `key`. Pins added by hand belong everywhere."""
+    return key in library()["anchors"].get(pin.get("name"), {}).get("views", YAW)
+
+
+# Up to 0.5.0 a dot was shared by all photos. Where a view now has a dot of its own, it takes over the place.
+MOVED = {"chin": "chinFront", "earTop": "earOutTop", "earBack": "earOutUp", "earLowBack": "earOutMid",
+         "earBottom": "earOutLow"}
+
+
 def with_anchors(pins, head):
-    """Add the predefined anchors that are not in the list yet."""
+    """Add the predefined anchors that are not in the list yet, and take dots out of photos they do not belong in."""
     if head.known:
+        names = library()["anchors"]
+        by_name = {p["name"]: p for p in pins if p.get("name")}
+        for p in list(pins):
+            name = p.get("name")
+            if not name:
+                continue
+            for key in [k for k in p["obs"] if not shown_in(p, k)]:
+                at, weight = p["obs"].pop(key), p.get("auto", {}).pop(key, None)
+                twin = MOVED.get(name) or MOVED.get(name[:-1], "") + name[-1]
+                if key == "F" and twin in names and twin not in by_name:
+                    by_name[twin] = {"name": twin, "tri": [names[twin]["vertex"]] * 3, "bary": [1.0, 0.0, 0.0],
+                                     "obs": {"F": at}, "auto": {} if weight is None else {"F": weight}}
+                    pins.append(by_name[twin])
+        pins[:] = [p for p in pins if not p.get("name") or p["name"] in names]
         have = {p.get("name") for p in pins}
         for p in pins:                     # unplaced dots follow changes made in newer versions
             if not p["obs"] and p.get("name") in library()["anchors"]:
@@ -200,6 +230,30 @@ def with_anchors(pins, head):
 
 def view_of(scene, key):
     return next((v for v in scene.facematch.views if v.key == key), None)
+
+
+def find_photos(scene):
+    """Point photos at their files again after the .blend or the folder was moved.
+    Returns the names of those that cannot be found."""
+    missing = []
+    here = os.path.dirname(bpy.data.filepath)
+    for v in scene.facematch.views:
+        image = v.image
+        if not image or image.packed_file or image.source != "FILE":
+            continue
+        path = os.path.normpath(bpy.path.abspath(image.filepath, library=image.library))
+        if os.path.isfile(path):
+            continue
+        parts = path.split(os.sep)
+        tails = [os.path.join(*parts[-n:]) for n in range(min(len(parts) - 1, 4), 0, -1)]
+        folders = [here, os.path.dirname(here), os.path.dirname(os.path.dirname(here))] if here else []
+        hit = next((os.path.join(f, t) for t in tails for f in folders if os.path.isfile(os.path.join(f, t))), None)
+        if hit:
+            image.filepath = bpy.path.relpath(hit) if image.filepath.startswith("//") else hit
+            image.reload()
+        else:
+            missing.append(image.name)
+    return missing
 
 
 def aspect_of(image):
@@ -228,9 +282,30 @@ def eye_colour(fm, found):
     return tuple(fm.eye_color)
 
 
+def contour_pins(scene, head, pins):
+    """Points on the outline of the face, read from the side photos. They have no dots, and give way
+    to dots placed by hand nearby."""
+    out = []
+    for c in json.loads(scene.facematch.contour_json or "[]"):
+        at = head.point(c)
+        obs = {}
+        for key, uv in c["obs"].items():
+            near = any(key in p["obs"] and key not in p.get("auto", {})
+                       and np.linalg.norm(head.point(p) - at) < 0.015 for p in pins)
+            if not near:
+                obs[key] = uv
+        if obs:
+            out.append({**c, "obs": obs})
+    return out
+
+
 def fit(scene, head, pins, state, iterations=40):
     """Solve only; nothing in the scene changes."""
-    placed = [p for p in pins if p["obs"]]
+    placed = [p for p in pins if p["obs"]] + contour_pins(scene, head, pins)
+    ridge = np.zeros((len(placed), 3))
+    if head.known:
+        for i, p in enumerate(placed):
+            ridge[i] = library()["anchors"].get(p.get("name"), {}).get("slide", (0, 0, 0))
     views = []
     for v in scene.facematch.views:
         if not v.image:
@@ -239,11 +314,80 @@ def fit(scene, head, pins, state, iterations=40):
         views.append({
             "key": v.key, "yaw": YAW[v.key], "aspect": aspect_of(v.image), "pins": ids,
             "uv": np.array([placed[i]["obs"][v.key] for i in ids]).reshape(-1, 2),
-            "weight": np.array([placed[i].get("auto", {}).get(v.key, HAND) for i in ids]),
+            "weight": np.array([placed[i].get("auto", {}).get(v.key, HAND * (FRONT if v.key == "F" else 1)) for i in ids]),
+            "level": np.array([LEVEL if v.key != "F" and "F" in placed[i]["obs"] and "F" not in placed[i].get("auto", {})
+                               else 1.0 for i in ids]),
+            "ridge": ridge[ids],
         })
+    where = {p.get("name"): i for i, p in enumerate(placed)}
+    pairs = [(i, where[n[:-1] + "R"]) for n, i in where.items() if n and n[-1] == "L" and n[:-1] + "R" in where]
     P = head.control(placed)
     mask = np.array([head.mask_at(p) for p in placed])
-    return solver.solve(P, mask, views, head.centre, state, iterations)
+    return solver.solve(P, mask, views, head.centre, state, iterations, pairs)
+
+
+class Warp:
+    """Small shift that lays the head exactly on the dots of one photo.
+
+    All photos share one 3D head, but no two photos of a person agree to the pixel. What the fit cannot
+    explain is closed here, for this photo only: it moves the wireframe and the place the texture is read
+    from, never the shape, so work done in one photo does not disturb the others.
+    """
+    LIMIT = 0.01           # of the photo height, about 6 mm: a larger miss stays visible
+
+    def __init__(self):
+        self.at = self.where = self.basis = None
+
+    @staticmethod
+    def kernel(a, b):
+        r = np.linalg.norm(a[:, None] - b[None], axis=2) / WARP_RADIUS
+        return (np.clip(1 - r, 0, None) ** 4 * (4 * r + 1)).astype(np.float32)
+
+    @np.errstate(all="ignore")
+    def update(self, scene, head, pins, state, key):
+        """Take over the current misses. Returns self."""
+        self.coef = None
+        v = view_of(scene, key)
+        placed = [p for p in pins if key in p["obs"]]
+        placed += [c for c in contour_pins(scene, head, pins) if key in c["obs"]]
+        if not placed or not v or not v.image or key not in (state or {}).get("cams", {}):
+            return self
+        a = aspect_of(v.image)
+        self.R, self.t = solver.camera_matrix(YAW[key], state["cams"][key])
+        self.F, self.aspect = state["F"], a
+        ids = np.array([p["tri"] for p in placed])
+        bary = np.array([p["bary"] for p in placed])[:, :, None]
+        now = (head.deformed(pins, state, ids.ravel()).reshape(-1, 3, 3) * bary).sum(1)
+        miss = (np.array([p["obs"][key] for p in placed]) - solver.project(now, self.R, self.t, self.F, a)) * [a, 1]
+        names = library()["anchors"]
+        slide = [names.get(p.get("name"), {}).get("slide", (0, 0, 0)) for p in placed]
+        miss = np.einsum("nij,nj->ni", solver.slack(self.R, slide), miss)
+        far = np.linalg.norm(miss, axis=1)
+        miss *= np.minimum(1, self.LIMIT / np.maximum(far, 1e-9))[:, None]
+        self.at = (head.base[ids] * bary).sum(1)
+        trust = np.array([p.get("auto", {}).get(key, 0) for p in placed])
+        loose = np.where(trust > 0, 0.4 / np.maximum(trust, 0.1) ** 2, 0.05)     # found by the computer: less exact
+        self.coef = np.linalg.solve(self.kernel(self.at, self.at) + np.diag(loose), miss)
+        return self
+
+    @np.errstate(all="ignore")             # Apple's matrix library raises false alarms
+    def offset(self, rest, keep=False):
+        """(n, 2) shift in units of the photo height for points given on the undeformed head."""
+        if self.coef is None:
+            return np.zeros((len(rest), 2))
+        if not keep:
+            return self.kernel(rest, self.at) @ self.coef
+        if self.where is None or not np.array_equal(self.where, self.at):       # same points every time
+            self.basis, self.where = self.kernel(rest, self.at), self.at
+        return self.basis @ self.coef
+
+    @np.errstate(all="ignore")             # Apple's matrix library raises false alarms
+    def move(self, points, rest, keep=False):
+        """World positions that a camera sees at the shifted place."""
+        if self.coef is None:
+            return points
+        z = points @ self.R[2] + self.t[2]
+        return points + (self.offset(rest, keep) * (z / self.F)[:, None]) @ self.R[:2]
 
 
 def refit(scene, head=None, fresh=False):
@@ -260,8 +404,9 @@ def refit(scene, head=None, fresh=False):
 
 def up_to_date(scene, head):
     """Re-solve scenes whose stored shape was made by an older version."""
-    _, state = load(scene)
+    pins, state = load(scene)
     if state and state.get("kernel") != solver.KERNEL:
+        save(scene, with_anchors(pins, head), state)
         refit(scene, head, fresh=True)
 
 
@@ -325,6 +470,8 @@ def mirror_everything(scene):
     for v in fm.views:
         v.image = images[OPPOSITE[v.key]]
     pins, _ = load(scene)
+    if fm.target:
+        with_anchors(pins, Head(fm.target))
     names = library()["anchors"]
     out = []
     for p in pins:
@@ -337,6 +484,13 @@ def mirror_everything(scene):
                     "obs": {OPPOSITE[k]: [1 - u, w] for k, (u, w) in p["obs"].items()},
                     "auto": {OPPOSITE[k]: w for k, w in p.get("auto", {}).items()}})
     save(scene, out, None)
+    contour = json.loads(fm.contour_json or "[]")
+    male = library()["male"]
+    for c in contour:
+        c["tri"] = [int(np.argmin(np.linalg.norm(male - male[c["tri"][0]] * [-1, 1, 1], axis=1)))] * 3
+        c["obs"] = {OPPOSITE[k]: [1 - u, w] for k, (u, w) in c["obs"].items()}
+        c["auto"] = {OPPOSITE[k]: w for k, w in c.get("auto", {}).items()}
+    fm.contour_json = json.dumps(contour)
     if fm.target and any(v.camera for v in fm.views):
         ensure_cameras(scene)
         refit(scene)

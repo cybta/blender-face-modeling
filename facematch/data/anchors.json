@@ -1,23 +1,48 @@
 {
  "bridge": {
   "label": "Nose root",
-  "vertex": 23223
+  "vertex": 23223,
+  "slide": [
+   -0.004,
+   -0.572,
+   -0.82
+  ]
  },
  "noseBoneTop": {
   "label": "Nose bone, upper",
-  "vertex": 26043
+  "vertex": 26043,
+  "slide": [
+   -0.004,
+   -0.572,
+   -0.82
+  ]
  },
  "noseBone": {
   "label": "Nose bone, the bump",
-  "vertex": 21222
+  "vertex": 21222,
+  "slide": [
+   -0.004,
+   -0.572,
+   -0.82
+  ]
  },
  "noseMid": {
   "label": "Nose ridge",
-  "vertex": 23320
+  "vertex": 23320,
+  "slide": [
+   -0.004,
+   -0.572,
+   -0.82
+  ]
  },
  "noseSupra": {
   "label": "Nose ridge, above the tip",
-  "vertex": 23325
+  "vertex": 23325,
+  "slide": [
+   -0.004,
+   -0.572,
+   -0.82
+  ]
  },
  "noseUnderTip": {
   "label": "Under the nose tip",
@@ -45,23 +70,30 @@
  },
  "chin": {
   "label": "Chin",
-  "vertex": 23230
+  "vertex": 23230,
+  "views": [
+   "L",
+   "R",
+   "45L",
+   "45R"
+  ]
  },
  "forehead": {
   "label": "Forehead",
-  "vertex": 23316
+  "vertex": 23316,
+  "views": [
+   "L",
+   "R"
+  ],
+  "outline": true
  },
- "crown": {
-  "label": "Top of the head",
-  "vertex": 26014
- },
- "skullBack": {
-  "label": "Back of the head",
-  "vertex": 22536
- },
- "nape": {
-  "label": "Nape",
-  "vertex": 29728
+ "chinFront": {
+  "label": "Chin, lowest point",
+  "vertex": 23228,
+  "views": [
+   "F"
+  ],
+  "outline": true
  },
  "eyeOutL": {
   "label": "Left eye, outer corner",
@@ -69,23 +101,51 @@
  },
  "eyeInL": {
   "label": "Left eye, inner corner",
-  "vertex": 20609
+  "vertex": 20609,
+  "views": [
+   "F",
+   "45L"
+  ]
  },
  "eyeTopL": {
   "label": "Left upper eyelid",
-  "vertex": 20493
+  "vertex": 20493,
+  "views": [
+   "F",
+   "45L"
+  ]
  },
  "eyeBottomL": {
   "label": "Left lower eyelid",
-  "vertex": 19947
+  "vertex": 19947,
+  "views": [
+   "F",
+   "45L"
+  ]
+ },
+ "lidFrontL": {
+  "label": "Left upper eyelid, front edge",
+  "vertex": 20493,
+  "views": [
+   "L"
+  ],
+  "outline": true
  },
  "browInL": {
   "label": "Left brow, inner end",
-  "vertex": 20327
+  "vertex": 20327,
+  "views": [
+   "F",
+   "45L"
+  ]
  },
  "browMidL": {
   "label": "Left brow, middle",
-  "vertex": 20872
+  "vertex": 20872,
+  "views": [
+   "F",
+   "45L"
+  ]
  },
  "browOutL": {
   "label": "Left brow, outer end",
@@ -119,41 +179,225 @@
   "label": "Left mouth corner",
   "vertex": 24593
  },
+ "faceSideL": {
+  "label": "Left side of the face",
+  "vertex": 23265,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   0.063,
+   -0.199,
+   0.978
+  ]
+ },
  "jawL": {
   "label": "Left jaw",
-  "vertex": 21638
+  "vertex": 21638,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   0.344,
+   0.32,
+   0.883
+  ]
  },
  "jawLowL": {
   "label": "Left lower jaw",
-  "vertex": 23362
+  "vertex": 23362,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   0.587,
+   -0.386,
+   0.711
+  ]
  },
  "earFrontL": {
   "label": "Left ear, front",
-  "vertex": 24528
+  "vertex": 24528,
+  "views": [
+   "L",
+   "45L"
+  ]
  },
  "earTopFrontL": {
   "label": "Left ear rim, top front",
-  "vertex": 22371
+  "vertex": 22371,
+  "views": [
+   "L",
+   "45L"
+  ]
  },
  "earTopL": {
   "label": "Left ear rim, top",
-  "vertex": 21793
+  "vertex": 21793,
+  "views": [
+   "L",
+   "45L"
+  ]
  },
  "earBackL": {
   "label": "Left ear rim, back",
-  "vertex": 21807
+  "vertex": 21807,
+  "views": [
+   "L",
+   "45L"
+  ]
  },
  "earLowBackL": {
   "label": "Left ear rim, lower back",
-  "vertex": 21810
+  "vertex": 21810,
+  "views": [
+   "L",
+   "45L"
+  ]
  },
  "earBottomL": {
   "label": "Left ear rim, above the lobe",
-  "vertex": 21825
+  "vertex": 21825,
+  "views": [
+   "L",
+   "45L"
+  ]
  },
  "earLobeL": {
   "label": "Left earlobe",
-  "vertex": 21837
+  "vertex": 21837,
+  "views": [
+   "L",
+   "45L"
+  ]
+ },
+ "earOutTopL": {
+  "label": "Left ear from the front, top",
+  "vertex": 21790,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   1,
+   0,
+   0
+  ]
+ },
+ "earOutUpL": {
+  "label": "Left ear from the front, upper edge",
+  "vertex": 23898,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   0.202,
+   -0.025,
+   0.979
+  ]
+ },
+ "earOutMidL": {
+  "label": "Left ear from the front, middle edge",
+  "vertex": 21740,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   0.257,
+   0.301,
+   0.918
+  ]
+ },
+ "earOutLowL": {
+  "label": "Left ear from the front, lobe",
+  "vertex": 23785,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   0.28,
+   0.533,
+   0.798
+  ]
+ },
+ "skullTopL": {
+  "label": "Top of the head",
+  "vertex": 21410,
+  "views": [
+   "L"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   1,
+   0
+  ]
+ },
+ "skullUpL": {
+  "label": "Back of the head, upper",
+  "vertex": 20224,
+  "views": [
+   "L"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0.707,
+   -0.707
+  ]
+ },
+ "skullBackL": {
+  "label": "Back of the head",
+  "vertex": 20203,
+  "views": [
+   "L"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0,
+   1
+  ]
+ },
+ "neckFrontL": {
+  "label": "Front of the neck",
+  "vertex": 29829,
+  "views": [
+   "L"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0.37,
+   -0.93
+  ]
+ },
+ "throatL": {
+  "label": "Throat, under the chin",
+  "vertex": 22849,
+  "views": [
+   "L"
+  ],
+  "outline": true
+ },
+ "skullLowL": {
+  "label": "Back of the neck",
+  "vertex": 20146,
+  "views": [
+   "L"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0,
+   1
+  ]
  },
  "eyeOutR": {
   "label": "Right eye, outer corner",
@@ -161,23 +405,51 @@
  },
  "eyeInR": {
   "label": "Right eye, inner corner",
-  "vertex": 30901
+  "vertex": 30901,
+  "views": [
+   "F",
+   "45R"
+  ]
  },
  "eyeTopR": {
   "label": "Right upper eyelid",
-  "vertex": 27144
+  "vertex": 27144,
+  "views": [
+   "F",
+   "45R"
+  ]
  },
  "eyeBottomR": {
   "label": "Right lower eyelid",
-  "vertex": 26603
+  "vertex": 26603,
+  "views": [
+   "F",
+   "45R"
+  ]
+ },
+ "lidFrontR": {
+  "label": "Right upper eyelid, front edge",
+  "vertex": 27144,
+  "views": [
+   "R"
+  ],
+  "outline": true
  },
  "browInR": {
   "label": "Right brow, inner end",
-  "vertex": 26978
+  "vertex": 26978,
+  "views": [
+   "F",
+   "45R"
+  ]
  },
  "browMidR": {
   "label": "Right brow, middle",
-  "vertex": 27523
+  "vertex": 27523,
+  "views": [
+   "F",
+   "45R"
+  ]
  },
  "browOutR": {
   "label": "Right brow, outer end",
@@ -211,40 +483,224 @@
   "label": "Right mouth corner",
   "vertex": 30524
  },
+ "faceSideR": {
+  "label": "Right side of the face",
+  "vertex": 29876,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   -0.154,
+   0.134,
+   0.979
+  ]
+ },
  "jawR": {
   "label": "Right jaw",
-  "vertex": 28283
+  "vertex": 28283,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   -0.335,
+   -0.072,
+   0.939
+  ]
  },
  "jawLowR": {
   "label": "Right lower jaw",
-  "vertex": 29961
+  "vertex": 29961,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   -0.639,
+   -0.124,
+   0.759
+  ]
  },
  "earFrontR": {
   "label": "Right ear, front",
-  "vertex": 31089
+  "vertex": 31089,
+  "views": [
+   "R",
+   "45R"
+  ]
  },
  "earTopFrontR": {
   "label": "Right ear rim, top front",
-  "vertex": 29011
+  "vertex": 29011,
+  "views": [
+   "R",
+   "45R"
+  ]
  },
  "earTopR": {
   "label": "Right ear rim, top",
-  "vertex": 28436
+  "vertex": 28436,
+  "views": [
+   "R",
+   "45R"
+  ]
  },
  "earBackR": {
   "label": "Right ear rim, back",
-  "vertex": 28450
+  "vertex": 28450,
+  "views": [
+   "R",
+   "45R"
+  ]
  },
  "earLowBackR": {
   "label": "Right ear rim, lower back",
-  "vertex": 28453
+  "vertex": 28453,
+  "views": [
+   "R",
+   "45R"
+  ]
  },
  "earBottomR": {
   "label": "Right ear rim, above the lobe",
-  "vertex": 28468
+  "vertex": 28468,
+  "views": [
+   "R",
+   "45R"
+  ]
  },
  "earLobeR": {
   "label": "Right earlobe",
-  "vertex": 28480
+  "vertex": 28480,
+  "views": [
+   "R",
+   "45R"
+  ]
+ },
+ "earOutTopR": {
+  "label": "Right ear from the front, top",
+  "vertex": 28433,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   1,
+   0,
+   0
+  ]
+ },
+ "earOutUpR": {
+  "label": "Right ear from the front, upper edge",
+  "vertex": 30475,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   -0.204,
+   0.0,
+   0.979
+  ]
+ },
+ "earOutMidR": {
+  "label": "Right ear from the front, middle edge",
+  "vertex": 28383,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   -0.262,
+   0.324,
+   0.909
+  ]
+ },
+ "earOutLowR": {
+  "label": "Right ear from the front, lobe",
+  "vertex": 30362,
+  "views": [
+   "F"
+  ],
+  "outline": true,
+  "slide": [
+   -0.287,
+   0.551,
+   0.783
+  ]
+ },
+ "skullTopR": {
+  "label": "Top of the head",
+  "vertex": 28056,
+  "views": [
+   "R"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   1,
+   0
+  ]
+ },
+ "skullUpR": {
+  "label": "Back of the head, upper",
+  "vertex": 26878,
+  "views": [
+   "R"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0.707,
+   -0.707
+  ]
+ },
+ "skullBackR": {
+  "label": "Back of the head",
+  "vertex": 26857,
+  "views": [
+   "R"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0,
+   1
+  ]
+ },
+ "neckFrontR": {
+  "label": "Front of the neck",
+  "vertex": 22870,
+  "views": [
+   "R"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0.37,
+   -0.93
+  ]
+ },
+ "throatR": {
+  "label": "Throat, under the chin",
+  "vertex": 29485,
+  "views": [
+   "R"
+  ],
+  "outline": true
+ },
+ "skullLowR": {
+  "label": "Back of the neck",
+  "vertex": 29257,
+  "views": [
+   "R"
+  ],
+  "outline": true,
+  "slide": [
+   0,
+   0,
+   1
+  ]
  }
 }

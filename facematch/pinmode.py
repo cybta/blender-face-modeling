@@ -91,6 +91,7 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
     def invoke(self, context, event):
         fm = context.scene.facematch
         running = FACEMATCH_OT_pin.active
+        model.find_photos(context.scene)
         if not model.activate_view(context, self.key or fm.active):
             self.report({"ERROR"}, "Press Auto Align first")
             return {"CANCELLED"}
@@ -115,6 +116,7 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
         self.stop = False
         self.history = []
         self.basis_key = None
+        self.warp = model.Warp()
         model.up_to_date(context.scene, self.head)
         self.pins, self.state = model.load(context.scene)
         model.with_anchors(self.pins, self.head)
@@ -152,7 +154,7 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
 
     def update_shape(self):
         """Wireframe and pin positions for the current state."""
-        ctrl = np.asarray((self.state or {}).get("ctrl") or []).reshape(-1, 4)
+        ctrl = np.asarray((self.state or {}).get("ctrl") or []).reshape(-1, 5)
         basis = None
         if len(ctrl):
             if self.basis_key is None or not np.array_equal(self.basis_key, ctrl):
@@ -161,19 +163,30 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
                 self.basis_key = ctrl
             basis = self.basis
         verts = self.head.deformed(self.pins, self.state, self.wire.subset, basis)
-        self.wire.update(verts)
+        sub = self.wire.subset
+        self.warp.update(bpy.context.scene, self.head, self.pins, self.state, bpy.context.scene.facematch.active)
+        self.wire.update(self.warp.move(verts, self.head.base[sub], keep=True))
         ids = np.array([p["tri"] for p in self.pins], int).reshape(-1)
         corner = self.head.deformed(self.pins, self.state, ids).reshape(-1, 3, 3)
-        self.points = [Vector(np.asarray(p["bary"]) @ c) for p, c in zip(self.pins, corner)]
+        bary = np.array([p["bary"] for p in self.pins])[:, :, None]
+        rest = (self.head.base[ids].reshape(-1, 3, 3) * bary).sum(1)
+        self.points = [Vector(p) for p in self.warp.move((corner * bary).sum(1), rest)]
 
     def rebuild(self, context):
         """Full refresh after a solve or a change of photo."""
         self.update_shape()
-        self.verts = self.head.deformed(self.pins, self.state)
+        self.verts = self.warp.move(self.head.deformed(self.pins, self.state), self.head.base)
         self.bvh = BVHTree.FromPolygons(self.verts.tolist(), self.tris.tolist())
         eye = context.scene.camera.matrix_world.translation
         self.seen = []
-        for p in self.points:
+        key = context.scene.facematch.active
+        for pin, p in zip(self.pins, self.points):
+            if not model.shown_in(pin, key):
+                self.seen.append(False)
+                continue
+            if model.library()["anchors"].get(pin.get("name"), {}).get("outline"):
+                self.seen.append(True)      # right on the edge, where the test below is a coin toss
+                continue
             d = p - eye
             hit = self.bvh.ray_cast(eye, d.normalized(), d.length - 0.004)
             self.seen.append(hit[0] is None)

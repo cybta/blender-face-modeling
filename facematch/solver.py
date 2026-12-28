@@ -13,11 +13,14 @@ TRANS_SIGMA = 0.4      # m
 FOCAL_SIGMA = 0.25     # log units
 SCALE_SIGMA = 0.07     # log units, overall head width / depth / height
 SHAPE_SIGMA = 0.006    # m, local shape change
+EVEN_SIGMA = 0.0015    # m, how much further forward one eye, ear, ... may sit than the other
 RADIUS = 0.085         # m, broad reach of one pin
+SKULL_RADIUS = 0.26    # m, the same for the back and top of the head, which must stay round
 DETAIL_RADIUS = 0.018  # m, narrow reach, for bumps such as the nose bone or the ear rim
 ACROSS = 0.55          # narrow reach is stretched sideways: a ridge or a tip stays rounded
 DETAIL = 0.5           # strength of the narrow part
-KERNEL = 3             # bump when the two above change: stored weights depend on them
+SLIDE = 0.2            # how much a ridge dot counts along the ridge, where nothing marks its height
+KERNEL = 6             # bump when rbf() changes: stored weights depend on them
 
 
 def rodrigues(r):
@@ -46,7 +49,8 @@ def default_camera(yaw, centre, aspect):
 
 
 def rbf(a, b):
-    """Rows are (x, y, z, detail): the narrow part only acts where both ends allow detail."""
+    """Rows are (x, y, z, detail, skull). The narrow part only acts where both ends allow detail, and the
+    wide part takes over from the broad one on the skull."""
     d = a[:, None, :3] - b[None, :, :3]
 
     def bump(r):
@@ -54,12 +58,14 @@ def rbf(a, b):
 
     broad = bump(np.linalg.norm(d, axis=2) / RADIUS)
     narrow = bump(np.linalg.norm(d * [ACROSS, 1, 1], axis=2) / DETAIL_RADIUS)
-    return broad + DETAIL * narrow * np.outer(a[:, 3], b[:, 3])
+    wide = bump(np.linalg.norm(d, axis=2) / SKULL_RADIUS)
+    return (broad * np.outer(1 - a[:, 4], 1 - b[:, 4]) + wide * np.outer(a[:, 4], b[:, 4])
+            + DETAIL * narrow * np.outer(a[:, 3], b[:, 3]))
 
 
 @np.errstate(all="ignore")     # Apple's matrix library raises false alarms
 def deform(points, mask, centre, log_scale, ctrl, weights, basis=None):
-    """`points` and `ctrl` are (n, 4) as in rbf(); `basis` is an optional precomputed rbf(points, ctrl)."""
+    """`points` and `ctrl` are (n, 5) as in rbf(); `basis` is an optional precomputed rbf(points, ctrl)."""
     xyz = points[:, :3]
     d = (xyz - centre) * (np.exp(log_scale) - 1)
     if len(ctrl):
@@ -79,13 +85,16 @@ def project(X, R, t, F, aspect):
 
 
 @np.errstate(all="ignore")
-def solve(pins, pin_mask, views, centre, state=None, iterations=40):
+def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=()):
     """Fit everything at once with Levenberg-Marquardt.
 
-    pins     : (M, 4) pin positions on the undeformed mesh, plus their detail factor
+    pins     : (M, 5) pin positions on the undeformed mesh, plus their detail and skull factors
     pin_mask : (M,) how much each pin's vertex is allowed to move (0..1)
-    views    : list of {key, yaw, aspect, pins: [indices], uv: (n, 2), weight: (n,)}
+    views    : list of {key, yaw, aspect, pins: [indices], uv: (n, 2), weight: (n,), level: (n,), ridge: (n, 3)}
+               level: extra factor for the up-down part of the weight
+               ridge: direction in the world along which the pin may slide, or zeros
     state    : previous result, used as the starting point
+    pairs    : [(i, j)] pins that are each other's twin on the left and the right
     """
     state = state or {}
     M = len(pins)
@@ -121,8 +130,25 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40):
 
     used = [i for i, v in enumerate(views) if len(v["pins"])]
     ids = [np.asarray(v["pins"], int) for v in views]
-    wts = [(np.asarray(v.get("weight", np.ones(len(v["pins"]))), float)[:, None]
-            * [v["aspect"], 1.0] / PIN_SIGMA) for v in views]
+    wts = []                                        # (n, 2, 2): image offset -> weighted residual
+    for v, R0 in zip(views, Rs):
+        n = len(v["pins"])
+        W = slack(R0, v.get("ridge", np.zeros((n, 3))))
+        W = W * np.asarray(v.get("weight", np.ones(n)), float)[:, None, None] / PIN_SIGMA
+        W[:, 1] *= np.asarray(v.get("level", np.ones(n)), float)[:, None]
+        wts.append(W * [v["aspect"], 1.0])
+
+    left, right = np.array(pairs, int).reshape(-1, 2).T
+    # twins move forward and back together: each side photo sees only one of them
+    # those on the skull are full mirror images, or the head would lean to one side
+    even = np.zeros((3, len(left), len(x)))
+    if nb and len(left):
+        a, b = Kb[left] * pin_mask[left, None] / EVEN_SIGMA, Kb[right] * pin_mask[right, None] / EVEN_SIGMA
+        dome = np.minimum(pins[left, 4], pins[right, 4])[:, None]
+        even[0, :, c_i::3], even[1, :, c_i + 1::3], even[2, :, c_i + 2::3] = (a + b) * dome, a - b, (a - b) * dome
+    even = even.reshape(-1, len(x))
+
+    off = []                                        # distance of every pin from its place, last evaluation
 
     def evaluate(x, jacobian):
         e = np.exp(x[s_i:c_i])
@@ -131,8 +157,9 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40):
             d = d + Kb @ x[c_i:].reshape(nb, 3)
         X = xyz + d * pin_mask[:, None]
         F = np.exp(x[f_i])
-        res = [(x - prior) / sigma]
-        jac = [np.diag(1 / sigma)] if jacobian else None
+        res = [(x - prior) / sigma, even @ x]
+        jac = [np.diag(1 / sigma), even] if jacobian else None
+        off.clear()
         for i in used:
             v, n = views[i], ids[i]
             r = x[i * 6:i * 6 + 3]
@@ -141,7 +168,9 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40):
             z = np.maximum(xc[:, 2], 1e-4)
             a = v["aspect"]
             uv = np.stack([F * xc[:, 0] / z / a, F * xc[:, 1] / z], 1)
-            res.append(((uv + 0.5 - v["uv"]) * wts[i]).ravel())
+            miss = uv + 0.5 - v["uv"]
+            res.append(np.einsum("nij,nj->ni", wts[i], miss).ravel())
+            off.append(np.linalg.norm(miss * [v["aspect"], 1.0], axis=1))
             if not jacobian:
                 continue
             P = np.zeros((len(n), 2, 3))            # d uv / d camera-space point
@@ -158,7 +187,7 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40):
             J[:, :, s_i:c_i] = PR * ((xyz[n] - centre) * e)[:, None, :]
             if nb:
                 J[:, :, c_i:] = (PR[:, :, None, :] * Kb[n][:, None, :, None]).reshape(len(n), 2, nb * 3)
-            jac.append((J * wts[i][:, :, None]).reshape(-1, len(x)))
+            jac.append(np.einsum("nij,njk->nik", wts[i], J).reshape(-1, len(x)))
         return np.concatenate(res), (np.concatenate(jac) if jacobian else None)
 
     r, J = evaluate(x, True)
@@ -182,16 +211,18 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40):
 
     out = {"kernel": KERNEL, "F": float(np.exp(x[f_i])), "scale": x[s_i:c_i].tolist(), "cams": {}, "ctrl": pins.tolist(),
            "weights": (basis @ x[c_i:].reshape(nb, 3)).tolist() if nb else np.zeros((M, 3)).tolist()}
-    err, start = [], len(x)
+    evaluate(x, False)
     for i, v in enumerate(views):
         out["cams"][v["key"]] = {"r": x[i * 6:i * 6 + 3].tolist(), "t": x[i * 6 + 3:i * 6 + 6].tolist()}
-        n = 2 * len(ids[i])
-        if n:
-            e = r[start:start + n].reshape(-1, 2) / wts[i] * [v["aspect"], 1.0]
-            err.extend(np.linalg.norm(e, axis=1))
-            start += n
-    out["error"] = float(np.mean(err)) if err else 0.0
+    out["error"] = float(np.mean(np.concatenate(off))) if off else 0.0
     return out
+
+
+def slack(R, ridge):
+    """(n, 2, 2) matrices that take most of the part along `ridge` out of an offset in the picture."""
+    t = (np.asarray(ridge, float).reshape(-1, 3) @ R.T)[:, :2]
+    t = t / np.maximum(np.linalg.norm(t, axis=1), 1e-9)[:, None]
+    return np.eye(2) - (1 - SLIDE) * t[:, :, None] * t[:, None, :]
 
 
 def camera_matrix(view_yaw, cam):

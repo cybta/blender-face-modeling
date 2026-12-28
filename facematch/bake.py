@@ -8,6 +8,7 @@ from mathutils.bvhtree import BVHTree
 from . import align, eyes, model, solver
 
 UV_NAME = "FaceMatchUV"
+LAYOUT = 2             # bump when unwrap() changes
 
 
 # ---------------------------------------------------------------- UV unwrap
@@ -16,10 +17,14 @@ def unwrap(context, head):
     obj = head.obj
     me = obj.data
     head_faces = np.array([all(head.mask[i] > 0 for i in p.vertices) for p in me.polygons])
-    if UV_NAME in me.uv_layers:
+    if UV_NAME in me.uv_layers and obj.get("facematch_uv") == LAYOUT:
         return head_faces
 
-    me.uv_layers.new(name=UV_NAME)
+    if UV_NAME in me.uv_layers:            # made by an older version, with folds of the ear on top of each other
+        context.scene.facematch.export_path = ""       # exported files belong to the old layout
+    else:
+        me.uv_layers.new(name=UV_NAME)
+    obj["facematch_uv"] = LAYOUT
     me.uv_layers.active = me.uv_layers[UV_NAME]
     for o in context.view_layer.objects:
         o.select_set(False)
@@ -41,6 +46,7 @@ def unwrap(context, head):
     # smart project copes with the separate eye and mouth shells of character meshes
     bpy.ops.uv.smart_project(angle_limit=np.radians(72), island_margin=0.004)
     bpy.ops.object.mode_set(mode="OBJECT")
+    _separate_folds(context, head, head_faces)
 
     # pack the head into the 0..1 square and park the rest in a corner
     uv = np.empty(len(me.loops) * 2, np.float32)
@@ -55,6 +61,45 @@ def unwrap(context, head):
     uv[~in_head] = 0.0
     me.uv_layers[UV_NAME].uv.foreach_set("vector", uv.ravel())
     return head_faces
+
+
+def _separate_folds(context, head, head_faces):
+    """Where a fold, such as the rim of the ear, lies over other faces in the layout, give the lower faces
+    a place of their own."""
+    me = head.obj.data
+    faces = np.flatnonzero(head_faces)
+    loops = np.array([list(me.polygons[f].loop_indices)[:3] for f in faces])
+    verts = np.array([me.polygons[f].vertices[:3] for f in faces])
+    depth = np.linalg.norm(head.base[verts].mean(1) - head.centre, axis=1)
+    layer = me.uv_layers[UV_NAME].uv
+    uv = np.empty(len(me.loops) * 2, np.float32)
+    layer.foreach_get("vector", uv)
+    uv = uv.reshape(-1, 2)
+    spots = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / np.array([[3], [6], [6], [6]])
+    down = Vector((0, 0, -1))
+    moved = False
+    for shift in range(1, 5):
+        tri = uv[loops].astype(np.float64)
+        height = depth + np.arange(len(faces)) * 1e-9
+        flat = np.concatenate([tri, np.repeat(height[:, None, None], 3, 1)], 2)
+        tree = BVHTree.FromPolygons(flat.reshape(-1, 3).tolist(), np.arange(len(faces) * 3).reshape(-1, 3).tolist())
+        area = np.abs(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]))
+        covered = np.zeros(len(faces), bool)
+        for w in spots:
+            for i, (x, y) in enumerate(np.einsum("j,ijk->ik", w, tri)):
+                if area[i] > 1e-10 and not covered[i]:
+                    covered[i] = tree.ray_cast(Vector((x, y, 1.0)), down)[2] not in (i, None)
+        if not covered.any():
+            break
+        uv[loops[covered]] += [2.0 * shift, 0]
+        moved = True
+    if not moved:
+        return
+    layer.foreach_set("vector", uv.ravel())
+    bpy.ops.object.mode_set(mode="EDIT")   # the faces of the head are still selected
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.pack_islands(rotate=False, margin=0.003)
+    bpy.ops.object.mode_set(mode="OBJECT")
 
 
 # ---------------------------------------------------------------- helpers
@@ -121,7 +166,8 @@ def _sample(image, uv, mirrored):
     top = px[y0, x0] * (1 - fx) + px[y0, x0 + 1] * fx
     bot = px[y0 + 1, x0] * (1 - fx) + px[y0 + 1, x0 + 1] * fx
     behind = backdrop[(y // 8).astype(int), (x // 8).astype(int)]
-    return top * (1 - fy) + bot * fy, behind
+    cloth = _clothes(px)[(y // 8).astype(int), (x // 8).astype(int)]
+    return top * (1 - fy) + bot * fy, behind, cloth
 
 
 def _backdrop(px):
@@ -152,6 +198,33 @@ def _backdrop(px):
     return grow(grow(reach))          # also drop the soft fringe around the outline
 
 
+def _clothes(px):
+    """Anything that is not skin or hair coloured, with a margin, at 1/8 scale. For use below the chin."""
+    small = px[::8, ::8]
+    cloth = (small[..., 0] - small[..., 2] < 0.06) | (small[..., 0] < 0.24)
+    r = 5
+    return _box(cloth[..., None].astype(np.float32), r)[..., 0] > 0.12
+
+
+def _even(tris, tv, bary, colour, trust, hairless, skin, count, amount=0.65):
+    """Per vertex gain that takes out the uneven light of the photos, so that neck, ears and face match."""
+    total, weight = np.zeros((count, 3)), np.zeros(count)
+    level = colour.mean(1) / skin.mean()
+    ok = (trust > 0.5) & (hairless > 0.9) & (level > 0.72) & (level < 1.6)      # bare skin only
+    for k in range(3):
+        np.add.at(total, tv[ok, k], colour[ok] * bary[ok, k, None])
+        np.add.at(weight, tv[ok, k], bary[ok, k])
+    edges = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    edges = np.concatenate([edges, edges[:, ::-1]])
+    for _ in range(90):                    # wide blur over the surface; holes fill from their surroundings
+        total = total + np.stack([np.bincount(edges[:, 0], total[edges[:, 1], c], count) for c in range(3)], 1) / 6
+        weight = weight + np.bincount(edges[:, 0], weight[edges[:, 1]], count) / 6
+        big = max(weight.max(), 1e-9)
+        total, weight = total / big, weight / big
+    mean = np.where(weight[:, None] > 1e-7, total / np.maximum(weight, 1e-12)[:, None], skin)
+    return np.clip((skin / np.maximum(mean, 1e-3)) ** amount, 0.72, 1.35)
+
+
 def _spread(tris, tv, bary, colour, trust, count, default, rounds=200):
     """Vertex colours: known where trusted, diffused over the mesh elsewhere."""
     total = np.zeros((count, 3))
@@ -161,14 +234,15 @@ def _spread(tris, tv, bary, colour, trust, count, default, rounds=200):
         np.add.at(total, tv[:, k], colour * w[:, None])
         np.add.at(weight, tv[:, k], w)
     known = weight > 0.2
-    out = np.tile(np.asarray(default, np.float64), (count, 1))
+    default = np.broadcast_to(np.asarray(default, np.float64), (count, 3))
+    out = default.copy()
     out[known] = total[known] / weight[known, None]
     edges = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
     edges = np.concatenate([edges, edges[:, ::-1]])
     degree = np.maximum(np.bincount(edges[:, 0], minlength=count), 1)[:, None]
     for _ in range(rounds):
         mean = np.stack([np.bincount(edges[:, 0], out[edges[:, 1], c], count) for c in range(3)], 1) / degree
-        out[~known] = mean[~known] * 0.98 + np.asarray(default) * 0.02
+        out[~known] = mean[~known] * 0.98 + default[~known] * 0.02
     return out
 
 
@@ -238,18 +312,25 @@ def bake(context, size=2048, sharpness=4.0):
     # eyelids need the exact edge of each eye, which the four dots only roughly give
     part = eyes.parts(head)
     near_eye, faces = {}, {}
+    soft = np.zeros(len(tv))               # fades out around the eyes, so that no edge shows
     if part.any():
         rest = (head.base[tv] * b[..., None]).sum(1)
         for name, sign in (("L", 1), ("R", -1)):
             ball = head.base[(part == 2) & ((head.base[:, 0] - head.centre[0]) * sign > 0)]
             middle = (ball.min(0) + ball.max(0)) / 2
-            near_eye[name] = np.linalg.norm((rest - middle) / [1.35, 1.35, 1], axis=1) < 0.024
+            away = np.linalg.norm((rest - middle) / [1.35, 1.35, 1], axis=1)
+            near_eye[name] = away < 0.024
+            soft = np.maximum(soft, np.clip((0.024 - away) / 0.011, 0, 1))
         images = [v.image for v in fm.views if v.image]
         if align.available():
             try:
                 faces = {i.name: f for i, f in zip(images, align.detect(images))}
             except (RuntimeError, OSError, ValueError):
                 pass                       # fall back to the dots
+    lib = model.library() if head.known else None
+    on_ear = (np.where(lib["ear"][tv] > 0.02, 1.0, 0.0) * b).sum(1) if lib else np.zeros(len(tv))
+    scalp = (lib["scalp"][tv] * b).sum(1) if lib else np.zeros(len(tv))
+    side_photos = all(any(v.key == k and v.image for v in fm.views) and k in (state or {}).get("cams", {}) for k in "LR")
     layers, weights = [], []
     keys = []
     for v in fm.views:
@@ -272,21 +353,31 @@ def bake(context, size=2048, sharpness=4.0):
         cos = np.clip((nrm * to_eye).sum(1), 0, 1)
         p2 = solver.project(pos, R, t, state["F"], model.aspect_of(v.image))
         aspect = model.aspect_of(v.image)
+        shift = model.Warp().update(scene, head, pins, state, v.key).offset(head.base) / [aspect, 1]
+        p2 = p2 + (shift[tv] * b[..., None]).sum(1)
         curves = eyes.openings(faces.get(v.image.name), pins, v.key, fm.mirrored, aspect)
         p2, doubt = eyes.match_lids(p2, near_eye, vis > 0.5, curves, aspect)
         edge = np.clip(np.minimum(p2, 1 - p2).min(1) / 0.03, 0, 1)
-        w = vis * np.clip((cos - 0.2) / 0.8, 0, 1) ** sharpness * edge
+        square = np.clip((cos - 0.2) / 0.8, 0, 1) ** sharpness
+        if v.key in "LR":                  # the rim curves away, yet no other photo shows it better
+            square = np.maximum(square, on_ear * np.clip((cos - 0.02) / 0.3, 0, 1))
+        w = vis * square * edge
         if v.key == "F":
             w *= 1.5
         img = np.zeros((size, size, 3), np.float32)
         wm = np.zeros((size, size), np.float32)
-        c, behind = _sample(v.image, p2, fm.mirrored)
+        c, behind, cloth = _sample(v.image, p2, fm.mirrored)
         img[covered] = c
         w = np.where(behind, 0, w)
-        w = np.where(doubt, w * 0.02, w)
+        w = np.where(doubt, w * (1 - 0.98 * soft), w)
         # under the chin only warm tones (skin, beard) count, so clothing is left out
         warm = np.clip((c[:, 0] - c[:, 2] - 0.04) / 0.08, 0, 1) * np.clip((c[:, 0] - 0.2) / 0.15, 0, 1)
-        w = np.where(below_chin, w * warm, w)
+        w = np.where(below_chin, w * warm * ~cloth, w)
+        w = w * (1 - on_ear * (1 - np.clip((vis - 0.75) / 0.25, 0, 1)))      # nothing printed on the skin behind it
+        grey = (c[:, 0] - c[:, 2] < 0.33 * c[:, 0]) & (c.mean(1) < 0.55)
+        w = np.where((on_ear > 0.5) & (((cos < 0.5) & (c.mean(1) < 0.36)) | ((cos < 0.85) & grey)), 0, w)      # hair showing past the rim
+        if v.key not in "LR" and side_photos:
+            w = w * (1 - 0.99 * on_ear)    # from the front the wall shows through behind the rim
         if v.key != "F" and "F" in [x.key for x in fm.views if x.image]:
             w = np.where(extra, w * 0.02, w)
         wm[covered] = w
@@ -312,7 +403,7 @@ def bake(context, size=2048, sharpness=4.0):
         if both.sum() > 1:
             target /= np.maximum(total, 1e-8)[..., None]
             gain = (target * both[..., None]).sum((0, 1)) / np.maximum((layers[i] * both[..., None]).sum((0, 1)), 1e-8)
-            layers[i] *= np.clip(gain, 0.75, 1.3).astype(np.float32)
+            layers[i] *= np.clip(gain, 0.88, 1.14).astype(np.float32)
         done.add(i)
 
     # two band blend: soft mix for skin tone, winner takes most for detail
@@ -337,11 +428,39 @@ def bake(context, size=2048, sharpness=4.0):
     seen = colour[covered]
     facing = (trust > 0.9) & (nrm[:, 1] < -0.8)      # front of the face: mostly bare skin
     pick = facing if facing.sum() > 100 else trust > 0.5
+    if lib:                                # collar and shirt sit below the neck: plain skin from there on
+        rest_z = (lib["male"][tv, 2] * b).sum(1)
+        aside = np.clip(((np.abs(lib["male"][tv, 0]) * b).sum(1) - 0.045) / 0.02, 0, 1)
+        trust = trust * np.clip((rest_z - 1.45 - 0.02 * aside) / 0.025, 0, 1)
     skin = np.median(seen[pick], axis=0) if pick.any() else np.array([0.6, 0.45, 0.38], np.float32)
 
     # areas no photo saw take their colour from the neighbouring surface
-    spread = _spread(tris, tv, b, seen, trust, len(verts), skin)
-    seen = seen * trust[:, None] + (spread[tv] * b[..., None]).sum(1) * (1 - trust[:, None])
+    fill = np.tile(skin.astype(np.float64), (len(verts), 1))
+    grain = np.zeros(len(tv), np.float32)
+    if lib:
+        even = _even(tris, tv, b, seen, trust, 1 - scalp, skin, len(verts))
+        seen = np.clip(seen * (even[tv] * b[..., None]).sum(1), 0, 1)
+        noise = np.random.default_rng(1).normal(size=(size, size, 1)).astype(np.float32)
+        grain = _box(noise, max(size // 2048, 1))[covered][:, 0]
+        if fm.scalp == "SHAVED":
+            trust = trust * np.clip(1 - 2.5 * scalp, 0, 1)      # no hair left at the border
+        else:                              # hair where no photo looks: the colour of the hair that was seen
+            hair = (scalp > 0.9) & (trust > 0.6) & (seen.mean(1) < 0.75 * skin.mean())
+            if hair.sum() > 500:
+                tone = np.median(seen[hair], axis=0)
+                fill += (tone - skin) * lib["scalp"][:, None]
+        flap = (lib["flap"][tv] * b).sum(1) > 0.5
+        good = flap & (trust > 0.6)
+        if good.sum() > 200:               # the back of the ear: ear colour, not the hair next to it
+            fill[lib["flap"]] = np.median(seen[good], axis=0)
+    spread = _spread(tris, tv, b, seen, trust, len(verts), fill)
+    if lib:
+        spread[lib["flap"]] = 0.35 * spread[lib["flap"]] + 0.65 * fill[lib["flap"]]
+    rest_colour = (spread[tv] * b[..., None]).sum(1) * (1 + 0.16 * grain * scalp * (fm.scalp == "PHOTO"))[:, None]
+    seen = seen * trust[:, None] + rest_colour * (1 - trust[:, None])
+    if lib and fm.scalp == "SHAVED":
+        cover = np.clip(scalp * 1.6, 0, 1)[:, None]
+        seen = seen * (1 - cover) + skin * [0.89, 0.915, 0.93] * (1 + 0.04 * grain[:, None]) * cover
     keep = np.clip(mask * 2 - 1, 0, 1)[:, None]      # plain skin towards the shoulders
     colour[covered] = seen * keep + skin * (1 - keep)
     colour = np.clip(_fill(colour, covered.astype(np.float32)), 0, 1)

@@ -42,15 +42,28 @@ class FaceMatchSettings(bpy.types.PropertyGroup):
     wire_opacity: FloatProperty(name="Wireframe", default=0.45, min=0, max=1, subtype="FACTOR")
     texture_size: EnumProperty(name="Texture", default="2048",
                                items=[(s, f"{s} px", "") for s in ("1024", "2048", "4096")])
+    scalp: EnumProperty(name="Hair", default="SHAVED",
+                        items=[("SHAVED", "Shaved", "Clean scalp, ready for a separate hair object"),
+                               ("PHOTO", "From photos", "Paint the hair of the photos onto the head")],
+                        description="Press Create Texture after changing this")
     eye_color: FloatVectorProperty(name="Eye colour", subtype="COLOR_GAMMA", size=3, min=0, max=1,
                                    default=eyes.DEFAULT, update=_eye_color,
                                    description="Taken from the front photo by Create Texture. Change it to override")
     eye_picked: BoolProperty(options={"HIDDEN"})
     export_path: StringProperty(options={"HIDDEN"})
     pins_json: StringProperty()
+    contour_json: StringProperty()
     state_json: StringProperty()
     error: FloatProperty()
     pinning: BoolProperty(options={"HIDDEN"})
+
+
+def photos_missing(operator, scene):
+    gone = model.find_photos(scene)
+    if gone:
+        operator.report({"ERROR"}, f"Photo files not found: {', '.join(gone)}. Nothing was changed. "
+                                   "Press Load Photos to choose them again")
+    return bool(gone)
 
 
 def ensure_views(scene):
@@ -139,6 +152,8 @@ class FACEMATCH_OT_align(bpy.types.Operator):
         if not any(v.image for v in fm.views):
             self.report({"ERROR"}, "Load the photos first")
             return {"CANCELLED"}
+        if photos_missing(self, context.scene):
+            return {"CANCELLED"}
         missed = []
         if align.available() and model.is_library_mesh(fm.target.data):
             try:
@@ -175,7 +190,7 @@ class FACEMATCH_OT_reset(bpy.types.Operator):
     def execute(self, context):
         leave_pin_mode(context)
         fm = context.scene.facematch
-        fm.pins_json, fm.state_json, fm.error = "", "", 0
+        fm.pins_json, fm.contour_json, fm.state_json, fm.error = "", "", "", 0
         model.refit(context.scene)
         return {"FINISHED"}
 
@@ -191,6 +206,8 @@ class FACEMATCH_OT_bake(bpy.types.Operator):
         fm = context.scene.facematch
         if fm.target:
             fm.target.hide_set(False)
+        if photos_missing(self, context.scene):
+            return {"CANCELLED"}
         if context.window:
             context.window.cursor_set("WAIT")
         try:
@@ -327,6 +344,9 @@ class FACEMATCH_OT_reload(bpy.types.Operator):
         return {"FINISHED"}
 
 
+PANEL_ORDER = ("F", "L", "R", "45L", "45R")
+
+
 class FACEMATCH_PT_panel(bpy.types.Panel):
     bl_label = "FaceMatch"
     bl_space_type = "VIEW_3D"
@@ -357,7 +377,8 @@ class FACEMATCH_PT_panel(bpy.types.Panel):
         row.operator("facematch.align", icon="USER")
         pins, _ = model.load(context.scene)
         col = box.column(align=True)
-        for (key, label, _, _), v in zip(model.VIEWS, fm.views):
+        listed = sorted(zip(model.VIEWS, fm.views), key=lambda item: PANEL_ORDER.index(item[0][0]))
+        for (key, label, _, _), v in listed:
             if not v.image:
                 continue
             row = col.row(align=True)
@@ -377,6 +398,7 @@ class FACEMATCH_PT_panel(bpy.types.Panel):
         box = layout.box()
         box.label(text="4. Texture")
         box.prop(fm, "texture_size")
+        box.row().prop(fm, "scalp", expand=True)
         box.operator("facematch.bake", icon="TEXTURE")
         row = box.row(align=True)
         row.prop(fm, "eye_color")
