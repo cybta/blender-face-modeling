@@ -95,6 +95,16 @@
   ],
   "outline": true
  },
+ "throatMid": {
+  "label": "Throat, middle (same dot in both side views)",
+  "vertex": 22889,
+  "views": [
+   "L",
+   "R"
+  ],
+  "outline": true,
+  "shared": true
+ },
  "eyeOutL": {
   "label": "Left eye, outer corner",
   "vertex": 20647

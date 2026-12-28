@@ -85,7 +85,7 @@ def project(X, R, t, F, aspect):
 
 
 @np.errstate(all="ignore")
-def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=()):
+def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), middle=()):
     """Fit everything at once with Levenberg-Marquardt.
 
     pins     : (M, 5) pin positions on the undeformed mesh, plus their detail and skull factors
@@ -95,6 +95,7 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=()):
                ridge: direction in the world along which the pin may slide, or zeros
     state    : previous result, used as the starting point
     pairs    : [(i, j)] pins that are each other's twin on the left and the right
+    middle   : pins that must not move sideways
     """
     state = state or {}
     M = len(pins)
@@ -146,7 +147,10 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=()):
         a, b = Kb[left] * pin_mask[left, None] / EVEN_SIGMA, Kb[right] * pin_mask[right, None] / EVEN_SIGMA
         dome = np.minimum(pins[left, 4], pins[right, 4])[:, None]
         even[0, :, c_i::3], even[1, :, c_i + 1::3], even[2, :, c_i + 2::3] = (a + b) * dome, a - b, (a - b) * dome
-    even = even.reshape(-1, len(x))
+    centred = np.zeros((len(middle), len(x)))
+    if nb and len(middle):
+        centred[:, c_i::3] = Kb[list(middle)] * pin_mask[list(middle), None] / EVEN_SIGMA
+    even = np.concatenate([even.reshape(-1, len(x)), centred])
 
     off = []                                        # distance of every pin from its place, last evaluation
 

@@ -196,6 +196,11 @@ def shown_in(pin, key):
     return key in library()["anchors"].get(pin.get("name"), {}).get("views", YAW)
 
 
+def is_shared(pin):
+    """A dot on the middle of the neck that counts as one point: the last photo it was dragged in decides."""
+    return bool(library()["anchors"].get(pin.get("name"), {}).get("shared"))
+
+
 # Up to 0.5.0 a dot was shared by all photos. Where a view now has a dot of its own, it takes over the place.
 MOVED = {"chin": "chinFront", "earTop": "earOutTop", "earBack": "earOutUp", "earLowBack": "earOutMid",
          "earBottom": "earOutLow"}
@@ -321,9 +326,10 @@ def fit(scene, head, pins, state, iterations=40):
         })
     where = {p.get("name"): i for i, p in enumerate(placed)}
     pairs = [(i, where[n[:-1] + "R"]) for n, i in where.items() if n and n[-1] == "L" and n[:-1] + "R" in where]
+    middle = [i for i, p in enumerate(placed) if is_shared(p)]
     P = head.control(placed)
     mask = np.array([head.mask_at(p) for p in placed])
-    return solver.solve(P, mask, views, head.centre, state, iterations, pairs)
+    return solver.solve(P, mask, views, head.centre, state, iterations, pairs, middle)
 
 
 class Warp:

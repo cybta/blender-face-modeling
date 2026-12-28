@@ -219,6 +219,11 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
             return None
         return location_3d_to_region_2d(self.region, self.rv3d, self.points[i])
 
+    def placed(self, i, key):
+        """Drawn as placed: a shared dot is, whichever photo it was placed in."""
+        pin = self.pins[i]
+        return key in pin["obs"] or bool(pin["obs"] and model.is_shared(pin))
+
     def pick(self, context, rect, xy):
         best, found = GRAB * context.preferences.system.ui_scale, None
         for i in range(len(self.pins)):
@@ -244,6 +249,8 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
 
     def place(self, context, i, uv):
         key = context.scene.facematch.active
+        if model.is_shared(self.pins[i]):
+            self.pins[i].update(obs={}, auto={})
         self.pins[i]["obs"][key] = uv
         self.pins[i].setdefault("auto", {}).pop(key, None)
 
@@ -321,9 +328,11 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
             self.solve(context, live=True)
         elif event.type in {"RIGHTMOUSE", "X", "DEL"} and event.value == "PRESS":
             i = self.pick(context, rect, xy)
-            if i is not None and fm.active in self.pins[i]["obs"]:
+            if i is not None and (fm.active in self.pins[i]["obs"] or self.placed(i, fm.active)):
                 self.remember()
-                del self.pins[i]["obs"][fm.active]
+                if model.is_shared(self.pins[i]):
+                    self.pins[i].update(obs={}, auto={})
+                self.pins[i]["obs"].pop(fm.active, None)
                 self.pins[i].get("auto", {}).pop(fm.active, None)
                 if not self.pins[i]["obs"] and "name" not in self.pins[i]:
                     del self.pins[i]
@@ -370,6 +379,8 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
                 q = location_3d_to_region_2d(self.region, self.rv3d, self.points[i])
                 if q:
                     links += [q, p]
+            elif self.placed(i, key):
+                placed.append(p)
             else:
                 waiting.append(p)
         shader = gpu.shader.from_builtin("UNIFORM_COLOR")

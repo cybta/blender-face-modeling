@@ -111,6 +111,8 @@ A = {
 }
 mid = np.flatnonzero(skin & (abs(X) < 4))
 A["chinFront"] = ("Chin, lowest point", seen(0, 1, (0, -1), 1470, 1510, skin & (abs(X) < 3) & (Y < -95)))
+A["throatMid"] = ("Throat, middle (same dot in both side views)",
+                  int(np.argmin(np.linalg.norm(mm - [0, -103, 1480], axis=1) + 1e3 * ~skin)))
 for s, k, word in ((1, "L", "Left"), (-1, "R", "Right")):
     A.update({
         "eyeOut" + k: (word + " eye, outer corner", front(44.5 * s, 1603)),
@@ -228,6 +230,8 @@ for k, (l, v) in A.items():
         entry["views"] = ["L", "R", "45L", "45R"]
     elif k.startswith(("jaw", "faceSide", "earOut", "chinFront")):
         entry.update(views=["F"], outline=True)
+    elif k == "throatMid":                 # one point: placing it in one side photo places it in the other
+        entry.update(views=["L", "R"], outline=True, shared=True)
     elif k.startswith(("skull", "throat", "neckFront")):
         entry.update(views=[side_of], outline=True)
     elif k == "forehead":

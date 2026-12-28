@@ -229,6 +229,25 @@ def trace_throat(head, pins, state, key, px):
     pin["obs"][key], pin["auto"][key] = [float(uv[0]), float(uv[1])], 1.0
 
 
+def level_throat(scene, head, pins, state):
+    """Lift the middle of the throat to the height of its two sides, or it hangs like loose skin.
+    No photo shows it: the near side is in front of it."""
+    names = {p["name"]: p for p in pins if p.get("name")}
+    middle, sides = names.get("throatMid"), [names.get("throatL"), names.get("throatR")]
+    if not middle or middle["obs"] or not all(p and p["obs"] for p in sides):
+        return False
+    key = "L"
+    view = model.view_of(scene, key)
+    if key not in state["cams"] or not view or not view.image:
+        return False
+    V = head.deformed(pins, state, np.array([p["tri"][0] for p in (middle, *sides)]))
+    goal = np.array([[V[0, 0], V[0, 1], V[1:, 2].mean()]])
+    R, t = solver.camera_matrix(model.YAW[key], state["cams"][key])
+    uv = solver.project(goal, R, t, state["F"], model.aspect_of(view.image))[0]
+    middle["obs"], middle["auto"] = {key: [float(uv[0]), float(uv[1])]}, {key: 1.0}
+    return True
+
+
 def trace_far(head, pins, state, key, px):
     """Dots on the outline of the hair and the neck in the side photos and of the ears in the front photo."""
     lib = model.library()
@@ -436,4 +455,8 @@ def auto_align(context):
             model.save(scene, pins, state)
             fm.contour_json = json.dumps(contour + rims)
             model.refit(scene, head)
+    pins, state = model.load(scene)
+    if level_throat(scene, head, pins, state):
+        model.save(scene, pins, state)
+        model.refit(scene, head)
     return missed

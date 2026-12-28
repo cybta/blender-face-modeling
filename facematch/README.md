@@ -4,12 +4,12 @@ Blender add-on (4.2+): fit a character's head to reference photos and create a f
 
 ## Install
 
-Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.7.0.zip`.
+Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.8.0.zip`.
 The panel is in the 3D view sidebar (press N) under **FaceMatch**.
 
 ## Use
 
-1. **Male** or **Female** adds a body with 84 predefined anchors.
+1. **Male** or **Female** adds a body with 85 predefined anchors.
 2. **Load Photos**: up to five (front, both sides, both 45° views). File names do not matter.
    Tick **Photos are mirrored** for selfies in which text reads backwards.
 3. **Auto Align** finds the face in every photo, sorts the photos by direction, sizes and places them
@@ -32,7 +32,7 @@ The panel is in the 3D view sidebar (press N) under **FaceMatch**.
 Each photo has its own set of dots, only where the spot can be recognised from that angle. The front photo has
 the outline of the ears, the jaw and the middle of the eyelids; the side photos have the ear rim, the top and back
 of the head, the back of the neck, the throat (the corner under the chin), the front of the neck and the front edge
-of the eyelid. The front photo decides width and height,
+of the eyelid. The dot in the middle of the throat is one point shared by both side photos: move it in either one. The front photo decides width and height,
 the side photos depth. Where two photos disagree by a few millimetres, the wireframe and the texture are
 adjusted in each photo separately, so work done in one does not spoil the others.
 
