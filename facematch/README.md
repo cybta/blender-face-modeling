@@ -4,7 +4,7 @@ Blender add-on (4.2+): fit a character's head to reference photos and create a f
 
 ## Install
 
-Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.8.0.zip`.
+Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.8.1.zip`.
 The panel is in the 3D view sidebar (press N) under **FaceMatch**.
 
 ## Use
@@ -51,7 +51,9 @@ The new shape is stored in a `FaceMatch` shape key, so the original mesh is kept
 ## Limits
 
 - Auto Align uses the face detector built into macOS and works on the two built-in bodies. It runs offline.
-  On other systems the dots are placed by hand.
+  On other systems Auto Align opens the photo for manual fitting. Before placing dots, use
+  **Fit Scale**, **Horizontal**, and **Vertical** in the FaceMatch sidebar to line up the wireframe.
+  These controls adjust the camera framing and keep the photo at its original resolution.
 - The ear rim in the side photos is not detected. The skull under long or thick hair is a guess: drag its dots. Tracing the outline needs a plain backdrop.
 - Areas no photo shows (top and back of the head) get plain skin colour. Hair is painted on, not modelled.
 - The photo backdrop should be plain and light.

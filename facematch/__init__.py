@@ -27,10 +27,30 @@ def leave_pin_mode(context):
         pinmode.FACEMATCH_OT_pin.active.stop = True
 
 
+def _update_framing(view, context):
+    scene = view.id_data
+    if not view.camera or not view.image or not scene.facematch.target:
+        return
+    model.refit(scene)
+    running = pinmode.FACEMATCH_OT_pin.active
+    if running and context.scene == scene:
+        running.reload_fit(scene)
+        context.view_layer.update()
+        running.rv3d.update()
+        running.rebuild(context)
+        running.area.tag_redraw()
+
+
 class FaceMatchView(bpy.types.PropertyGroup):
     key: StringProperty()
     image: PointerProperty(type=bpy.types.Image, name="Photo")
     camera: PointerProperty(type=bpy.types.Object)
+    fit_scale: FloatProperty(name="Fit Scale", default=1.0, min=0.25, max=3.0, update=_update_framing,
+                             description="Size of the head overlay relative to the original photo")
+    fit_horizontal: FloatProperty(name="Horizontal", min=-0.5, max=0.5, update=_update_framing,
+                                  description="Move the head right as a fraction of photo width")
+    fit_vertical: FloatProperty(name="Vertical", min=-0.5, max=0.5, update=_update_framing,
+                                description="Move the head down as a fraction of photo height")
 
 
 class FaceMatchSettings(bpy.types.PropertyGroup):
@@ -164,12 +184,12 @@ class FACEMATCH_OT_align(bpy.types.Operator):
         else:
             model.ensure_cameras(context.scene)
             model.refit(context.scene)
-            self.report({"WARNING"}, "Automatic detection needs macOS and the built-in heads. Drag the dots by hand")
+            self.report({"INFO"}, "Use Fit Scale and position to line up the head, then drag the dots")
         if missed:
             self.report({"WARNING"}, "No face found in: " + ", ".join(missed))
         running = pinmode.FACEMATCH_OT_pin.active
         if running:
-            running.pins, running.state = model.load(context.scene)
+            running.reload_fit(context.scene)
             running.remember()
         if context.area and context.area.type == "VIEW_3D":
             key = fm.active if model.view_of(context.scene, fm.active).image else \
@@ -390,6 +410,11 @@ class FACEMATCH_PT_panel(bpy.types.Panel):
                 sub.enabled = v.camera is not None
                 sub.operator("facematch.pin", text=f"{label}  ({n})", icon="PINNED" if n else "HIDE_OFF").key = key
             row.prop(v, "image", text="", icon_only=True)
+            if pinning and fm.active == key and not any(key in p["obs"] for p in pins):
+                col.prop(v, "fit_scale")
+                row = col.row(align=True)
+                row.prop(v, "fit_horizontal")
+                row.prop(v, "fit_vertical")
         box.prop(fm, "wire_opacity")
         if any(p["obs"] for p in pins):
             box.label(text=f"Average miss: {fm.error:.2f}% of photo height")

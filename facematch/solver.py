@@ -40,11 +40,12 @@ def base_rotation(yaw):
     return np.array([right, down, forward])
 
 
-def default_camera(yaw, centre, aspect):
+def default_camera(yaw, centre, aspect, framing=(1, 0, 0)):
     """Returns (rotation delta, translation) with the head filling a third of the frame."""
     R = base_rotation(yaw)
-    z = F0 * 0.24 / 0.36
-    xc = np.array([0.0, -0.05 * z / F0, z])
+    scale, horizontal, vertical = framing
+    z = F0 * 0.24 / (0.36 * scale)
+    xc = np.array([horizontal * aspect * z / F0, (-0.05 + vertical) * z / F0, z])
     return np.zeros(3), xc - R @ centre
 
 
@@ -113,7 +114,9 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), mi
     x = np.zeros(c_i + nb * 3)
     prior, sigma = np.zeros_like(x), np.ones_like(x)
     for i, v in enumerate(views):
-        prior[i * 6 + 3:i * 6 + 6] = default_camera(v["yaw"], centre, v["aspect"])[1]
+        prior[i * 6 + 3:i * 6 + 6] = default_camera(
+            v["yaw"], centre, v["aspect"], v["framing"]
+        )[1]
         sigma[i * 6:i * 6 + 3], sigma[i * 6 + 3:i * 6 + 6] = ROT_SIGMA, TRANS_SIGMA
     prior[f_i], sigma[f_i] = np.log(F0), FOCAL_SIGMA
     sigma[s_i:c_i], sigma[c_i:] = SCALE_SIGMA, SHAPE_SIGMA

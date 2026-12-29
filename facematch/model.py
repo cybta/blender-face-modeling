@@ -318,6 +318,7 @@ def fit(scene, head, pins, state, iterations=40):
         ids = [i for i, p in enumerate(placed) if v.key in p["obs"]]
         views.append({
             "key": v.key, "yaw": YAW[v.key], "aspect": aspect_of(v.image), "pins": ids,
+            "framing": (v.fit_scale, v.fit_horizontal, v.fit_vertical),
             "uv": np.array([placed[i]["obs"][v.key] for i in ids]).reshape(-1, 2),
             "weight": np.array([placed[i].get("auto", {}).get(v.key, HAND * (FRONT if v.key == "F" else 1)) for i in ids]),
             "level": np.array([LEVEL if v.key != "F" and "F" in placed[i]["obs"] and "F" not in placed[i].get("auto", {})

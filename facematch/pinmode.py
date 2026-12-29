@@ -118,8 +118,7 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
         self.basis_key = None
         self.warp = model.Warp()
         model.up_to_date(context.scene, self.head)
-        self.pins, self.state = model.load(context.scene)
-        model.with_anchors(self.pins, self.head)
+        self.reload_fit(context.scene)
         self.clear_view(context)
         add = bpy.types.SpaceView3D.draw_handler_add
         self.handles = [add(self.draw_wire, (), "WINDOW", "POST_VIEW"),
@@ -128,6 +127,10 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
         context.window_manager.modal_handler_add(self)
         self.show_view(context)
         return {"RUNNING_MODAL"}
+
+    def reload_fit(self, scene):
+        self.pins, self.state = model.load(scene)
+        model.with_anchors(self.pins, self.head)
 
     def clear_view(self, context):
         """Only the photo and the wireframe should be visible."""
@@ -168,7 +171,7 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
         self.wire.update(self.warp.move(verts, self.head.base[sub], keep=True))
         ids = np.array([p["tri"] for p in self.pins], int).reshape(-1)
         corner = self.head.deformed(self.pins, self.state, ids).reshape(-1, 3, 3)
-        bary = np.array([p["bary"] for p in self.pins])[:, :, None]
+        bary = np.array([p["bary"] for p in self.pins]).reshape(-1, 3, 1)
         rest = (self.head.base[ids].reshape(-1, 3, 3) * bary).sum(1)
         self.points = [Vector(p) for p in self.warp.move((corner * bary).sum(1), rest)]
 
