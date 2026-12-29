@@ -259,7 +259,8 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
 
     def solve(self, context, live):
         try:
-            self.state = model.fit(context.scene, self.head, self.pins, self.state, 3 if live else 40)
+            self.state = model.fit(context.scene, self.head, self.pins, self.state, 3 if live else 40,
+                                   local=not context.scene.facematch.pin_alignment)
         except np.linalg.LinAlgError:
             self.report({"WARNING"}, "Could not solve with these pins")
             return
@@ -275,7 +276,7 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
             self.rebuild(context)
 
     def remember(self):
-        self.history = self.history[-49:] + [json.dumps(self.pins)]
+        self.history = self.history[-49:] + [json.dumps((self.pins, self.state))]
 
     # ------------------------------------------------------------ events
 
@@ -343,9 +344,15 @@ class FACEMATCH_OT_pin(bpy.types.Operator):
                 self.solve(context, live=False)
         elif event.type == "Z" and event.value == "PRESS" and (event.ctrl or event.oskey):
             if self.history:
-                self.pins = json.loads(self.history.pop())
-                self.hover = None
-                self.solve(context, live=False)
+                self.pins, self.state = json.loads(self.history.pop())
+                self.hover = self.drag = None
+                model.save(context.scene, self.pins, self.state)
+                model.apply_shape(self.head, self.pins, self.state)
+                model.update_cameras(context.scene, self.state)
+                fm.error = (self.state or {}).get("error", 0) * 100
+                context.view_layer.update()
+                self.rv3d.update()
+                self.rebuild(context)
         elif event.type == "TAB" and event.value == "PRESS":
             self.show_wire = not self.show_wire
         else:

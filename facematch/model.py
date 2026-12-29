@@ -29,6 +29,12 @@ DATA = os.path.join(os.path.dirname(__file__), "data")
 _cache = {}
 
 
+def view_yaw(view):
+    if view.key in ("45L", "45R"):
+        return np.copysign(np.radians(view.angle_degrees), YAW[view.key])
+    return YAW[view.key]
+
+
 def library():
     """Bundled heads, overlay edges and anchors."""
     if not _cache:
@@ -73,7 +79,9 @@ class Head:
         # (n, 2): how much each vertex takes part in small changes, and in those of the whole skull
         self.detail = np.zeros((len(self.base), 2))
         if self.known:
-            self.detail = np.stack([library()["detail"], library()["skull"]], 1).astype(np.float64)
+            # Preserve the ear folds by spreading rim edits over the surrounding tissue.
+            detail = library()["detail"] * (1 - library()["ear"])
+            self.detail = np.stack([detail, library()["skull"]], 1).astype(np.float64)
 
         lo, hi = self.base.min(0), self.base.max(0)
         height = hi[2] - lo[2]
@@ -304,7 +312,7 @@ def contour_pins(scene, head, pins):
     return out
 
 
-def fit(scene, head, pins, state, iterations=40):
+def fit(scene, head, pins, state, iterations=40, local=False):
     """Solve only; nothing in the scene changes."""
     placed = [p for p in pins if p["obs"]] + contour_pins(scene, head, pins)
     ridge = np.zeros((len(placed), 3))
@@ -317,7 +325,8 @@ def fit(scene, head, pins, state, iterations=40):
             continue
         ids = [i for i, p in enumerate(placed) if v.key in p["obs"]]
         views.append({
-            "key": v.key, "yaw": YAW[v.key], "aspect": aspect_of(v.image), "pins": ids,
+            "key": v.key, "yaw": view_yaw(v), "aspect": aspect_of(v.image), "pins": ids,
+            "pitch": np.radians(v.pitch_degrees), "roll": np.radians(v.roll_degrees),
             "framing": (v.fit_scale, v.fit_horizontal, v.fit_vertical),
             "uv": np.array([placed[i]["obs"][v.key] for i in ids]).reshape(-1, 2),
             "weight": np.array([placed[i].get("auto", {}).get(v.key, HAND * (FRONT if v.key == "F" else 1)) for i in ids]),
@@ -330,7 +339,7 @@ def fit(scene, head, pins, state, iterations=40):
     middle = [i for i, p in enumerate(placed) if is_shared(p)]
     P = head.control(placed)
     mask = np.array([head.mask_at(p) for p in placed])
-    return solver.solve(P, mask, views, head.centre, state, iterations, pairs, middle)
+    return solver.solve(P, mask, views, head.centre, state, iterations, pairs, middle, local=local)
 
 
 class Warp:
@@ -474,8 +483,14 @@ def mirror_everything(scene):
     """The photos turned out to be mirrored (or not): swap sides, keep the work done."""
     fm = scene.facematch
     images = {v.key: v.image for v in fm.views}
+    framing = {v.key: (v.angle_degrees, v.pitch_degrees, -v.roll_degrees, v.fit_scale,
+                       -v.fit_horizontal, v.fit_vertical) for v in fm.views}
     for v in fm.views:
         v.image = images[OPPOSITE[v.key]]
+        # Set the complete mirrored framing before the single refit below.
+        for field, value in zip(("angle_degrees", "pitch_degrees", "roll_degrees", "fit_scale",
+                                 "fit_horizontal", "fit_vertical"), framing[OPPOSITE[v.key]]):
+            v[field] = value
     pins, _ = load(scene)
     if fm.target:
         with_anchors(pins, Head(fm.target))

@@ -20,7 +20,7 @@ DETAIL_RADIUS = 0.018  # m, narrow reach, for bumps such as the nose bone or the
 ACROSS = 0.55          # narrow reach is stretched sideways: a ridge or a tip stays rounded
 DETAIL = 0.5           # strength of the narrow part
 SLIDE = 0.2            # how much a ridge dot counts along the ridge, where nothing marks its height
-KERNEL = 6             # bump when rbf() changes: stored weights depend on them
+KERNEL = 7             # bump when rbf() changes: stored weights depend on them
 
 
 def rodrigues(r):
@@ -32,17 +32,18 @@ def rodrigues(r):
     return np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
 
 
-def base_rotation(yaw):
+def base_rotation(yaw, pitch=0.0, roll=0.0):
     """World is Z up, the face looks towards -Y. yaw > 0 sees the subject's left side."""
     forward = np.array([-np.sin(yaw), np.cos(yaw), 0.0])
     down = np.array([0.0, 0.0, -1.0])
     right = np.cross(down, forward)
-    return np.array([right, down, forward])
+    level = np.array([right, down, forward])
+    return rodrigues(np.array([0, 0, roll])) @ rodrigues(np.array([pitch, 0, 0])) @ level
 
 
-def default_camera(yaw, centre, aspect, framing=(1, 0, 0)):
+def default_camera(yaw, centre, aspect, framing=(1, 0, 0), pitch=0.0, roll=0.0):
     """Returns (rotation delta, translation) with the head filling a third of the frame."""
-    R = base_rotation(yaw)
+    R = base_rotation(yaw, pitch, roll)
     scale, horizontal, vertical = framing
     z = F0 * 0.24 / (0.36 * scale)
     xc = np.array([horizontal * aspect * z / F0, (-0.05 + vertical) * z / F0, z])
@@ -60,7 +61,7 @@ def rbf(a, b):
     broad = bump(np.linalg.norm(d, axis=2) / RADIUS)
     narrow = bump(np.linalg.norm(d * [ACROSS, 1, 1], axis=2) / DETAIL_RADIUS)
     wide = bump(np.linalg.norm(d, axis=2) / SKULL_RADIUS)
-    return (broad * np.outer(1 - a[:, 4], 1 - b[:, 4]) + wide * np.outer(a[:, 4], b[:, 4])
+    return (broad * np.outer(np.cos(a[:, 4] * np.pi / 2), np.cos(b[:, 4] * np.pi / 2)) + wide * np.outer(np.sin(a[:, 4] * np.pi / 2), np.sin(b[:, 4] * np.pi / 2))
             + DETAIL * narrow * np.outer(a[:, 3], b[:, 3]))
 
 
@@ -86,7 +87,7 @@ def project(X, R, t, F, aspect):
 
 
 @np.errstate(all="ignore")
-def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), middle=()):
+def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), middle=(), local=False):
     """Fit everything at once with Levenberg-Marquardt.
 
     pins     : (M, 5) pin positions on the undeformed mesh, plus their detail and skull factors
@@ -108,14 +109,14 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), mi
     Kb = K @ basis
     nb = basis.shape[1]
 
-    Rs = [base_rotation(v["yaw"]) for v in views]
+    Rs = [base_rotation(v["yaw"], v.get("pitch", 0), v.get("roll", 0)) for v in views]
     nv = len(views)
     f_i, s_i, c_i = nv * 6, nv * 6 + 1, nv * 6 + 4
     x = np.zeros(c_i + nb * 3)
     prior, sigma = np.zeros_like(x), np.ones_like(x)
     for i, v in enumerate(views):
         prior[i * 6 + 3:i * 6 + 6] = default_camera(
-            v["yaw"], centre, v["aspect"], v["framing"]
+            v["yaw"], centre, v["aspect"], v["framing"], v.get("pitch", 0), v.get("roll", 0)
         )[1]
         sigma[i * 6:i * 6 + 3], sigma[i * 6 + 3:i * 6 + 6] = ROT_SIGMA, TRANS_SIGMA
     prior[f_i], sigma[f_i] = np.log(F0), FOCAL_SIGMA
@@ -197,12 +198,15 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), mi
             jac.append(np.einsum("nij,njk->nik", wts[i], J).reshape(-1, len(x)))
         return np.concatenate(res), (np.concatenate(jac) if jacobian else None)
 
+    free = slice(c_i, None) if local else slice(None)
     r, J = evaluate(x, True)
     cost, lam = r @ r, 1e-3
     for _ in range(iterations):
+        J = J[:, free]
         g, H = J.T @ r, J.T @ J
         while lam < 1e8:
-            step = np.linalg.solve(H + lam * np.diag(np.diag(H) + 1e-9), -g)
+            step = np.zeros_like(x)
+            step[free] = np.linalg.solve(H + lam * np.diag(np.diag(H) + 1e-9), -g)
             r2, _unused = evaluate(x + step, False)
             if r2 @ r2 < cost:
                 break
@@ -221,6 +225,9 @@ def solve(pins, pin_mask, views, centre, state=None, iterations=40, pairs=(), mi
     evaluate(x, False)
     for i, v in enumerate(views):
         out["cams"][v["key"]] = {"r": x[i * 6:i * 6 + 3].tolist(), "t": x[i * 6 + 3:i * 6 + 6].tolist()}
+        out["cams"][v["key"]]["yaw"] = float(v["yaw"])
+        for axis in ("pitch", "roll"):
+            out["cams"][v["key"]][axis] = float(v.get(axis, 0))
     out["error"] = float(np.mean(np.concatenate(off))) if off else 0.0
     return out
 
@@ -234,4 +241,6 @@ def slack(R, ridge):
 
 def camera_matrix(view_yaw, cam):
     """World rotation and translation for one solved view."""
-    return rodrigues(np.asarray(cam["r"])) @ base_rotation(view_yaw), np.asarray(cam["t"])
+    yaw = cam.get("yaw", view_yaw)
+    base = base_rotation(yaw, cam.get("pitch", 0), cam.get("roll", 0))
+    return rodrigues(np.asarray(cam["r"])) @ base, np.asarray(cam["t"])

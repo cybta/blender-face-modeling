@@ -4,7 +4,7 @@ Blender add-on (4.2+): fit a character's head to reference photos and create a f
 
 ## Install
 
-Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.8.1.zip`.
+Edit > Preferences > Get Extensions > (top-right menu) > Install from Disk > `dist/facematch-0.8.2.zip`.
 The panel is in the 3D view sidebar (press N) under **FaceMatch**.
 
 ## Use
@@ -17,6 +17,9 @@ The panel is in the 3D view sidebar (press N) under **FaceMatch**.
    backdrop: forehead, nose, lips, chin and the back of the head in the side photos, cheeks, jaw and ears
    in the others. The skull is placed a little inside the outline of short hair.
 4. Click a view to fine-tune it:
+   - set **Angle from Front** for a three-quarter view. Each photo also has **Pitch** (positive looks
+     down at the face) and **Roll** (positive tilts the projected head clockwise). Start at zero
+     and adjust only the axes that look off. The pins refine this initial camera orientation.
    - red dot: placed; drag it to correct it
    - light blue dot: predefined but not placed yet; drag it onto the photo to use it
    - click anywhere else on the head to add an extra pin

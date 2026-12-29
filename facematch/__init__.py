@@ -45,6 +45,13 @@ class FaceMatchView(bpy.types.PropertyGroup):
     key: StringProperty()
     image: PointerProperty(type=bpy.types.Image, name="Photo")
     camera: PointerProperty(type=bpy.types.Object)
+    angle_degrees: FloatProperty(name="Angle from Front (°)", default=45, min=1, max=89,
+                                 precision=1, update=_update_framing,
+                                 description="Approximate camera angle measured from the front of the face")
+    pitch_degrees: FloatProperty(name="Pitch (°)", min=-89, max=89, precision=1, update=_update_framing,
+                                 description="Positive angles view the face from above")
+    roll_degrees: FloatProperty(name="Roll (°)", min=-180, max=180, precision=1, update=_update_framing,
+                                description="Positive angles rotate the projected head clockwise")
     fit_scale: FloatProperty(name="Fit Scale", default=1.0, min=0.25, max=3.0, update=_update_framing,
                              description="Size of the head overlay relative to the original photo")
     fit_horizontal: FloatProperty(name="Horizontal", min=-0.5, max=0.5, update=_update_framing,
@@ -59,6 +66,8 @@ class FaceMatchSettings(bpy.types.PropertyGroup):
     active: StringProperty(default="F")
     mirrored: BoolProperty(name="Photos are mirrored", update=_mirrored,
                            description="Tick for selfies in which text reads backwards")
+    pin_alignment: BoolProperty(name="Adjust Whole Head", default=False,
+                                description="Allow pin drags to refit camera pose, focal length and overall head scale")
     wire_opacity: FloatProperty(name="Wireframe", default=0.45, min=0, max=1, subtype="FACTOR")
     texture_size: EnumProperty(name="Texture", default="2048",
                                items=[(s, f"{s} px", "") for s in ("1024", "2048", "4096")])
@@ -402,6 +411,8 @@ class FACEMATCH_PT_panel(bpy.types.Panel):
             if not v.image:
                 continue
             row = col.row(align=True)
+            if key in ("45L", "45R"):
+                label = f"{v.angle_degrees:g}° {'Left' if key == '45L' else 'Right'}"
             if pinning and fm.active == key:
                 row.operator("facematch.exit", text="Back to 3D", icon="LOOP_BACK", depress=True)
             else:
@@ -410,11 +421,17 @@ class FACEMATCH_PT_panel(bpy.types.Panel):
                 sub.enabled = v.camera is not None
                 sub.operator("facematch.pin", text=f"{label}  ({n})", icon="PINNED" if n else "HIDE_OFF").key = key
             row.prop(v, "image", text="", icon_only=True)
+            if pinning and fm.active == key and key in ("45L", "45R"):
+                col.prop(v, "angle_degrees")
+            if pinning and fm.active == key:
+                col.prop(v, "pitch_degrees")
+                col.prop(v, "roll_degrees")
             if pinning and fm.active == key and not any(key in p["obs"] for p in pins):
                 col.prop(v, "fit_scale")
                 row = col.row(align=True)
                 row.prop(v, "fit_horizontal")
                 row.prop(v, "fit_vertical")
+        box.prop(fm, "pin_alignment")
         box.prop(fm, "wire_opacity")
         if any(p["obs"] for p in pins):
             box.label(text=f"Average miss: {fm.error:.2f}% of photo height")

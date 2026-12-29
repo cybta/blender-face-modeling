@@ -378,7 +378,8 @@ def sort_photos(scene, faces):
         face = faces[image.name]
         if "nose" in face:
             yaw = np.degrees(face["yaw"]) * (1 if fm.mirrored else -1)
-            wanted += [(abs(yaw - np.degrees(model.YAW[slot])), slot != key, slot, image) for slot in model.YAW]
+            wanted += [(abs(yaw - np.degrees(model.view_yaw(v))), v.key != key, v.key, image)
+                       for v in scene.facematch.views]
     slots = {}
     for off, _, slot, image in sorted(wanted, key=lambda w: w[:2]):
         if off < 40 and slot not in slots.values() and image not in slots:
